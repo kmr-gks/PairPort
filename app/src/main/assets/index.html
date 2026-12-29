@@ -10,17 +10,11 @@ header{padding:0 3%;font-size:18px}small{letter-spacing:2px;font-size:12px}
 #road:before{content:"";position:absolute;top:8%;left:8%;bottom:8%;right:8%;border:2px dashed rgba(255,255,255,.4);border-radius:22%}
 #lot{position:absolute;top:16%;left:16%;bottom:16%;right:16%;background:#abe1ce;border-radius:15%;display:flex;flex-direction:column;justify-content:center;align-items:center;box-shadow:inset 0 4px #80bfad}
 .row{display:flex;justify-content:center;height:22%;width:96%;align-items:center}
-.car{position:relative;display:inline-flex;justify-content:center;align-items:center;background:var(--c);width:20%;aspect-ratio:1.42;border-radius:27%;margin:1%;box-shadow:inset 0 -3px rgba(0,0,0,.2),inset 0 3px rgba(255,255,255,.4),0 2px 0 #142d40;color:white;font-size:min(4vw,2.3vh);line-height:1}
-.car:before{content:"";position:absolute;top:10%;bottom:10%;left:15%;right:15%;background:#20364c;border-radius:28%;border-inline:3px solid #597688}
-.car:after{content:attr(data-mark);z-index:1}
-.front{outline:2px solid white}
 #status{margin:2.2vh 0 1vh;font-size:clamp(12px,3.6vw,16px)}
 button{cursor:pointer;border:none;border-radius:16px;background:white;color:inherit;font:inherit;padding:12px;box-shadow:0 4px #c2dad3}
 button:active{transform:translateY(3px)}
 button:disabled{opacity:.45}
 #queue button{width:31%;height:16vh;height:min(16vh,28vw);display:flex;align-items:center;flex-direction:column;padding:4px;background:#cfe6df;overflow:hidden}
-#queue .car{width:62%;flex-shrink:0;transform:scale(.78);opacity:.65}
-#queue .car:first-child{transform:none;opacity:1;margin:4%}
 footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 #next{width:100%;background:#126960;color:white;margin-top:2vh}
 [hidden]{display:none!important}
@@ -32,25 +26,13 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 
 #lot{flex-direction:row;overflow:hidden;padding:4% 2%}
 .row{width:24%;height:100%;flex-direction:column-reverse;justify-content:flex-start;background:#91d4c0;margin:0 .5%;border-radius:10px}
-.row .car{width:88%;height:19%;margin:8% 0;flex:none}
-#queue .car{height:31%;margin:1%}
-#queue .car:first-child{margin:1%}
-#road .driver{position:absolute;width:14%;height:10%;left:-7%;top:-5%;margin:0;z-index:5;pointer-events:none}
-.driver:before{box-shadow:5px 0 0 -2px #fffad0}
 @keyframes stack{from{transform:translateY(-700%)}80%{transform:translateY(8%)}}
-#queue button.feeding .car{animation:feed .25s ease-out}
-@keyframes feed{from{translate:0 100%}}
 #meter{position:absolute;right:0;bottom:0;background:#103550;color:white;border-radius:14px;padding:5px 10px;z-index:7}
 .danger #meter{background:#c54132}
 .danger:before{border-color:#ffb380!important}
 #lot{padding:3% 2%;justify-content:space-around;justify-content:space-evenly}
 .row{height:100%;width:23%;position:relative}
 .row:before{content:'▼';color:#287366;position:absolute;top:0;font-size:10px}
-.row .car{width:65%;height:17%;margin:0 0 3%;font-size:12px}
-.car{border-radius:32%;box-shadow:inset 0 3px rgba(255,255,255,.47),inset 0 -3px rgba(0,0,0,.2),0 2px #183242}
-.car:before{border:0;top:19%;bottom:15%;left:9%;right:9%;border-top:4px solid #37526a;border-bottom:3px solid #37526a}
-#road .driver{width:10%;height:12%;left:-5%;top:-6%;will-change:transform}
-#queue .car{width:38%;height:33%}
 /* Legacy WebView uses a native button layout. Size the flex column separately. */
 #queue button{position:relative;display:block}
 .lane{position:absolute;top:4%;bottom:4%;left:4%;right:4%;display:flex;flex-direction:column;align-items:center}
@@ -59,10 +41,16 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 #status{font-size:13px}
 .pop{animation:pop .28s both}
 
-.car{border-radius:33% 33% 24% 24%;background:linear-gradient(90deg,rgba(0,0,0,.13),transparent 27%,rgba(255,255,255,.19) 60%,rgba(0,0,0,.13)),var(--c)}
-.car:before{top:18%;bottom:16%;left:10%;right:10%;border-top:5px solid #547995;border-bottom:4px solid #48687f;box-shadow:-5px 0 0 -3px #172636,5px 0 0 -3px #172636}
-.car:after{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;justify-content:center;align-items:center;background:radial-gradient(ellipse at 25% 10%,#fffbcd 0 6%,transparent 7%),radial-gradient(ellipse at 75% 10%,#fffbcd 0 6%,transparent 7%)}
-#queue .car{height:32%}
+
+.car{display:block;position:relative;pointer-events:none}
+.car svg{display:block;width:100%;height:100%;overflow:visible}
+.row .car{width:90%;height:20%;flex:none}
+#road .driver{position:absolute;left:-5%;top:-6%;width:10%;height:12%;z-index:6;will-change:transform}
+#queue button:active{transform:none}
+#queue button{height:19vh;max-height:39vw}
+.lane .car{position:absolute;left:25%;top:0;width:50%;height:33.33%;transition:transform .34s cubic-bezier(.35,.05,.22,1) .055s,opacity .3s}
+#status{transition:opacity .14s}
+.departing #status{opacity:0}
 </style>
 <main>
 <header>ペアポート <small id="level"></small><span id="count"></span></header>
@@ -80,7 +68,29 @@ window.addEventListener('error',function(event){
 (function(){
 const $=id=>document.getElementById(id)
 const colors=['#ff6461','#ffbc28','#25c5ed','#a48aff','#36c885','#ff85bc']
-const car=(n,front=false)=>'<span class="car '+(front?'front':'')+'" style="--c:'+colors[n]+'" data-mark="'+'●▲◆★＋♥'[n]+'"></span>'
+const names=['赤','黄','水色','紫','緑','ピンク']
+function car(n){
+ return `<span class="car" role="img" aria-label="${names[n]}の車">
+ <svg viewBox="0 0 56 72" aria-hidden="true">
+  <rect x="5" y="5" width="46" height="67" rx="14" fill="#112634" opacity=".28"/>
+  <path stroke="#152536" stroke-width="6" stroke-linecap="round" d="M6 14v10m44-10v10M6 48v10m44-10v10"/>
+  <rect x="6" y="2" width="44" height="67" rx="12" fill="${colors[n]}" stroke="#102a43" stroke-width="2"/>
+  <path fill="#142843" opacity=".25" d="M7 12l5 43q0 9 16 9t16-9l5-43v44q0 12-12 12H19Q7 68 7 56Z"/>
+  <path fill="white" opacity=".32" d="M10 16Q9 4 22 4h12q13 0 12 12Q28 10 10 16"/>
+  <path d="M21 5h14" stroke="#24374c" stroke-width="3" stroke-linecap="round"/>
+  <path fill="#ffffd7" d="M10 13Q10 6 19 6l-2 5Zm36 0Q46 6 37 6l2 5Z"/>
+  <path fill="#162c44" d="M10 23Q28 15 46 23l-2 31q-16 8-32 0Z"/>
+  <path fill="#4d829f" d="M12 24q16-7 32 0l-5 7H17Z"/>
+  <path fill="#aee6ff" opacity=".65" d="M20 22l-5 6 3 3h2l8-10Z"/>
+  <path fill="${colors[n]}" d="M8 31Q0 29 1 35h7m40-4q8-2 7 4h-7M13 31l3 2v14l-3 4Zm30 0-3 2v14l3 4Z"/>
+  <rect x="16" y="31" width="24" height="19" rx="5" fill="${colors[n]}"/>
+  <path stroke="white" opacity=".58" stroke-width="2" d="M19 35q9-2 18 0"/>
+  <path fill="#41637a" d="M17 51h22l3 3q-14 5-28 0Z"/>
+  <path stroke="#8d2438" stroke-width="6" d="M10 61l10 2m16 0 10-2"/>
+  <path stroke="#ff6550" stroke-width="3" d="M10 60l10 2m16 0 10-2"/>
+  <path stroke="#f2f7fa" stroke-width="3" d="M24 64h8"/>
+ </svg></span>`
+}
 const CAP=5, GOAL=5
 function generate(s){
  let seed=319*s
@@ -120,7 +130,7 @@ function fits(p,c,n){
 function dispatch(p,i){
  if(!p.lanes[i].length||p.traffic.length>=CAP)return false
  // Reserve a gap at the merge point even for cars on later laps.
- let d=Math.min(-.08,...p.traffic.map(v=>v.d-.055))
+ let d=Math.min(-.17,...p.traffic.map(v=>v.d-.055))
  for(let attempt=0;attempt<CAP;attempt++){
    const near=p.traffic.find(v=>Math.abs(v.d-d-Math.round(v.d-d))<.054)
    if(!near)break
@@ -195,7 +205,11 @@ function render(){
  $('count').textContent='残り '+(total-cleared)+'列'
  $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===4?'あと1台！ 上から入れる色を選ぼう':'同じ色を縦に5台。空いた列には新しい色もOK'
  $('queue').hidden=won
- $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" data-lane="'+i+'" '+(full||!r.length?'disabled':'')+'><span class="lane">'+r.slice(0,3).map(n=>car(n)).join('')+'</span></button>').join('')
+ lanes.forEach((r,i)=>{
+   const btn=$('queue').children[i]
+   btn.disabled=full||!r.length
+   btn.setAttribute('aria-label',(i+1)+'列目 '+(r.length?names[r[0]]+'の車':'空'))
+ })
  $('next').hidden=!won
  $('next').textContent=stage===30?'最初から遊ぶ':'次のステージへ'
  $('undo').disabled=!historyList.length
@@ -208,29 +222,56 @@ function render(){
  position()
 }
 function position(){
+ document.querySelector('main').classList.toggle('departing',state.traffic.some(v=>v.d<0))
  for(const v of state.traffic){
    const el=drivers.get(v.id)
    let x,y,angle
    if(v.d<0){
-     const k=Math.min(1,-v.d/.08)
-     x=50+(v.lane-1)*34*k;y=92+30*k;angle=90*(1-k)
-     el.style.visibility=v.d<-.08?'hidden':'visible'
+     // Turn from the actual queue position into the rightward road tangent.
+     const t=1-v.d/v.start, u=1-t
+     const dx=v.x-50, dy=v.y-92
+     x=50+u*u*(1+2*t)*dx-30*u*t*t
+     y=92+dy*u*u
+     angle=Math.atan2(t*(-6*dx*u-60+90*t),2*dy*u)*180/Math.PI
    }else{
-     el.style.visibility='visible'
      const pos=route.point(v.d)
      x=pos.x;y=pos.y;angle=pos.angle
    }
-   el.style.transform='translate('+x*10+'%,'+y*100/12+'%) rotate('+angle+'deg)'
+   const scale=v.d<0?1+(v.scale-1)*v.d/v.start:1
+   el.style.transform='translate('+x*10+'%,'+y*100/12+'%) rotate('+angle+'deg) scale('+scale+')'
  }
+}
+function alignLane(lane){
+ Array.from(lane.children).forEach((el,j)=>{
+   el.style.transform='translateY('+(100*j)+'%) scale('+(j ? .87:1)+')'
+   el.style.opacity=j ? .8:1
+ })
 }
 function play(i){
  const copy=JSON.stringify(state)
  if(!dispatch(state,i))return
  historyList.push(copy)
+ const lane=$('queue').children[i].firstChild
+ const front=lane.firstChild
+ const box=front.getBoundingClientRect(),road=$('road').getBoundingClientRect()
+ const v=state.traffic[state.traffic.length-1]
+ v.start=v.d
+ v.x=100*(box.left+box.width/2-road.left)/road.width
+ v.y=100*(box.top+box.height/2-road.top)/road.height
+ v.scale=box.height/(road.height*.12)
+ front.remove()
+ // Retain following cars so rapid taps continue from their current positions.
+ if(state.lanes[i].length>=3){
+   lane.insertAdjacentHTML('beforeend',car(state.lanes[i][2]))
+   lane.lastChild.style.transform='translateY(300%) scale(.87)'
+   void lane.offsetHeight
+ }
+ alignLane(lane)
  render()
- $('queue').children[i].classList.add('feeding')
 }
 function reset(){
+ $('queue').innerHTML=state.lanes.map((r,i)=>'<button data-lane="'+i+'"><span class="lane">'+r.slice(0,3).map(car).join('')+'</span></button>').join('')
+ Array.from($('queue').children).forEach(btn=>alignLane(btn.firstChild))
  drivers.forEach(el=>el.remove());drivers.clear()
  $('burst').classList.remove('flash')
  board();render()

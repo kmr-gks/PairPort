@@ -40,3 +40,12 @@ for(const [i,[x,y]] of [[50,92],[92,50],[50,8],[8,50],[50,92]].entries()){
  const pos=route.point(i/4)
  assert.ok(Math.hypot(pos.x-x,pos.y-y)<1e-6)
 }
+// A burst of taps must preserve dispatch order and spacing before merging.
+const burst=generate(1)
+const pending=burst.lanes[0].slice(0,5)
+for(const n of pending)assert.ok(dispatch(burst,0))
+assert.deepEqual(burst.traffic.map(v=>v.n),pending)
+assert.equal(dispatch(burst,1),false)
+for(let i=1;i<burst.traffic.length;i++){
+ assert.ok(burst.traffic[i-1].d-burst.traffic[i].d>=.054)
+}
