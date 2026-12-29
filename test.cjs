@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const script=require('fs').readFileSync('src/main/assets/index.html','utf8').split('<script>')[1]
+const script=require('fs').readFileSync('app/src/main/assets/index.html','utf8').split('<script>')[1]
 const {generate,dispatch,tick,blocked,fits}=Function(script.split('const route')[0]+';return {generate,dispatch,tick,blocked,fits}')()
 function settle(p){
  const gates=p.cols.map((_,i)=>.5+((p.cols.length-1)/2-i)*.05)

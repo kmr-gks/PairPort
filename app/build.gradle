@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'jp.pairport.game'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'jp.pairport.game'
+        minSdk 24
+        targetSdk 35
+        versionCode 4
+        versionName '1.3'
+    }
+}
