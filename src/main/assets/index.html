@@ -14,10 +14,6 @@ header{padding:0 3%;font-size:18px}small{letter-spacing:2px;font-size:12px}
 .car:before{content:"";position:absolute;top:10%;bottom:10%;left:15%;right:15%;background:#20364c;border-radius:28%;border-inline:3px solid #597688}
 .car:after{content:attr(data-mark);z-index:1}
 .front{outline:2px solid white}
-#slots{position:absolute;bottom:1%;left:20%;width:60%;height:14%;justify-content:center;gap:4%}
-.slot{width:29%;aspect-ratio:1.42;border:2px dashed #acc3c9;border-radius:25%;background:#334d60}
-.slot .car{width:100%;margin:0;height:100%}
-@keyframes enter{from{transform:translateY(90px) scale(.5)}}
 #status{margin:2.2vh 0 1vh;font-size:clamp(12px,3.6vw,16px)}
 button{cursor:pointer;border:none;border-radius:16px;background:white;color:inherit;font:inherit;padding:12px;box-shadow:0 4px #c2dad3}
 button:active{transform:translateY(3px)}
@@ -32,169 +28,228 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 #burst{position:absolute;top:3%;width:100%;color:#ffe878;font-size:20px;opacity:0}
 .flash{animation:flash 1.1s ease}
 @keyframes flash{0%{transform:scale(.5)}20%,80%{opacity:1;transform:scale(1.15)}}
-.danger .slot:empty{border-color:#ffd060;background:#9c492b}
-#slots .pop,.pop{animation:pop .22s forwards}
 @keyframes pop{40%{transform:scale(1.23);box-shadow:0 0 14px 5px #fff59d}100%{opacity:0;transform:scale(.25)}}
 
 #lot{flex-direction:row;overflow:hidden;padding:4% 2%}
 .row{width:24%;height:100%;flex-direction:column-reverse;justify-content:flex-start;background:#91d4c0;margin:0 .5%;border-radius:10px}
 .row .car{width:88%;height:19%;margin:8% 0;flex:none}
-.slot{height:85%}
 #queue .car{height:31%;margin:1%}
 #queue .car:first-child{margin:1%}
 #road .driver{position:absolute;width:14%;height:10%;left:-7%;top:-5%;margin:0;z-index:5;pointer-events:none}
 .driver:before{box-shadow:5px 0 0 -2px #fffad0}
-@keyframes drop{from{transform:translateY(-145%)}75%{transform:translateY(6%)}}
 @keyframes stack{from{transform:translateY(-700%)}80%{transform:translateY(8%)}}
 #queue button.feeding .car{animation:feed .25s ease-out}
 @keyframes feed{from{translate:0 100%}}
+#meter{position:absolute;right:0;bottom:0;background:#103550;color:white;border-radius:14px;padding:5px 10px;z-index:7}
+.danger #meter{background:#c54132}
+.danger:before{border-color:#ffb380!important}
+#lot{padding:3% 2%;justify-content:space-evenly}
+.row{height:100%;width:23%;position:relative}
+.row:before{content:'▼';color:#287366;position:absolute;top:0;font-size:10px}
+.row .car{width:65%;height:17%;margin:0 0 3%;font-size:12px}
+.car{border-radius:32%;box-shadow:inset 0 3px #ffffff77,inset 0 -3px #0003,0 2px #183242}
+.car:before{border:0;top:19%;bottom:15%;left:9%;right:9%;border-top:4px solid #37526a;border-bottom:3px solid #37526a}
+#road .driver{width:10%;height:12%;left:-5%;top:-6%;will-change:transform}
+#queue .car{width:38%;height:33%}
+#queue button{flex-direction:column;justify-content:start}
+#queue button:disabled{opacity:.8}
+#burst{top:43%;z-index:8;color:#fff;font-size:26px;text-shadow:0 2px 5px #003248;pointer-events:none}
+#status{font-size:13px}
+.pop{animation:pop .28s both}
+
+.car{border-radius:33% 33% 24% 24%;background:linear-gradient(90deg,#0002,transparent 27%,#ffffff30 60%,#0002),var(--c)}
+.car:before{top:18%;bottom:16%;left:10%;right:10%;border-top:5px solid #547995;border-bottom:4px solid #48687f;box-shadow:-5px 0 0 -3px #172636,5px 0 0 -3px #172636}
+.car:after{position:absolute;top:0;left:0;width:100%;height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 25% 10%,#fffbcd 0 6%,transparent 7%),radial-gradient(ellipse at 75% 10%,#fffbcd 0 6%,transparent 7%)}
+#queue .car{height:32%}
 </style>
 <main>
 <header>ペアポート <small id="level"></small><span id="count"></span></header>
-<div id="road"><div id="burst"></div><div id="lot"></div><div id="slots"></div></div>
+<div id="road"><div id="burst"></div><div id="lot"></div><span id="meter"></span></div>
 <div id="status" aria-live="polite"></div>
 <section id="queue"></section><button id="next" onclick="start(stage%30+1)">次へ</button>
-<footer><button id="undo" onclick="state=historyList.pop();draw()">↶ 一手戻す</button><button onclick="start(stage)">やり直す</button></footer>
+<footer><button id="undo" onclick="undo()">↶ 一手戻す</button><button onclick="start(stage)">やり直す</button></footer>
 </main>
 <script>
 const $=id=>document.getElementById(id)
 const colors=['#ff6461','#ffbc28','#25c5ed','#a48aff','#36c885','#ff85bc']
 const car=(n,front=false)=>'<span class="car '+(front?'front':'')+'" style="--c:'+colors[n]+'" data-mark="'+'●▲◆★＋♥'[n]+'"></span>'
-let stage,state,historyList
-function generate(level){
- const s=[1,2,5,13,18,15,27,22,422,31,286,416,521,152,335,32,248,88,124,48,546,291,564,75,59,561,460,177,499,428][level-1]
-
- return board(s)
-}
-function board(s){
- let seed=s*719
- const rand=n=>Math.floor(((seed=seed*16807%2147483647)/2147483647)*n)
- const rows=Array.from({length:Math.min(4,2+Math.floor(s/4))},()=>[])
- const lanes=[[],[],[]], pool=[]
- for(let i=0;i<rows.length*(s<3?3:4);i++){
-   const n=rand(Math.min(6,3+Math.floor(s/5)))
-   rows[i%rows.length].push(n)
-   pool.push(n)
-   // Delay at most two earlier deliveries so a third space stays available.
-   if(pool.length===3||s===1)lanes[rand(3)].push(pool.splice(rand(pool.length),1)[0])
+const CAP=5, GOAL=5
+function generate(s){
+ let seed=319*s
+ const rand=n=>Math.floor((seed=seed*16807%2147483647)*n/2147483647)
+ const palette=[0,1,2,3,4,5]
+ for(let i=5;i>0;i--){
+   const k=rand(i+1)
+   ;[palette[i],palette[k]]=[palette[k],palette[i]]
  }
- while(pool.length)lanes[rand(3)].push(pool.shift())
- if(s>30){
-   const a=lanes.flat()
-   let x=s
-   for(let j=a.length-1;j>0;j--){
-     x=x*16807%2147483647
-     let k=x%(j+1)
-     ;[a[j],a[k]]=[a[k],a[j]]
+ const cols=palette.slice(0,s<4?3:4).map((n,i)=>({n,h:i===0?4:1+rand(3),timer:0}))
+ const lanes=[[],[],[]]
+ // Interleave a known clearing order into three independent queues.
+ const recipe=cols.map(c=>Array(GOAL-c.h).fill(c.n))
+ const reserve=palette.slice(cols.length, s<3?4:6)
+ const later=reserve.map(n=>Array(GOAL).fill(n))
+ const send=n=>lanes[rand(3)].push(n)
+ if(s===1){
+   lanes[0].push(reserve[0],reserve[0])
+   later[0].splice(0,2)
+   lanes[1].push(recipe[0].shift())
+ }else{
+   for(let i=0;i<Math.min(4,Math.floor(s/4));i++)send(later[i%later.length].shift())
+ }
+ while(recipe.some(r=>r.length)){
+   const options=recipe.filter(r=>r.length)
+   send(options[rand(options.length)].shift())
+ }
+ while(later.some(r=>r.length)){
+   const options=later.filter(r=>r.length)
+   send(options[rand(options.length)].shift())
+ }
+ return {cols,lanes,traffic:[],cleared:0,total:cols.length+reserve.length,combo:0,window:0,id:0}
+}
+function fits(p,c,n){
+ return !c.timer && (c.n===n || (c.n===null&&!p.cols.some(x=>x.n===n)))
+}
+function dispatch(p,i){
+ if(!p.lanes[i].length||p.traffic.length>=CAP)return false
+ // Reserve a gap at the merge point even for cars on later laps.
+ let d=Math.min(-.08,...p.traffic.map(v=>v.d-.055))
+ for(let attempt=0;attempt<CAP;attempt++){
+   const near=p.traffic.find(v=>Math.abs(v.d-d-Math.round(v.d-d))<.054)
+   if(!near)break
+   d=near.d-Math.round(near.d-d)-.055
+ }
+ p.traffic.push({id:++p.id,n:p.lanes[i].shift(),lane:i,d})
+ return true
+}
+function tick(p,dt,gates){
+ const changes=[]
+ p.window=Math.max(0,p.window-dt)
+ for(const c of p.cols){
+   if(!c.timer)continue
+   c.timer=Math.max(0,c.timer-dt)
+   if(!c.timer){
+     c.h=0;c.n=null;p.cleared++
+     p.combo=p.window?p.combo+1:1;p.window=2.7
+     changes.push({clear:p.combo})
    }
-   lanes.splice(0,3,a.slice(0,5),a.slice(5,10),a.slice(10))
  }
- return {rows,lanes,waiting:[]}
+ p.traffic=p.traffic.filter(v=>{
+   const prev=v.d
+   v.d+=dt/2.85
+   for(let j=0;j<p.cols.length;j++){
+     const c=p.cols[j],gate=gates[j]
+     if(v.d<0||Math.floor(prev-gate)===Math.floor(v.d-gate)||!fits(p,c,v.n))continue
+     c.n=v.n
+     if(++c.h===GOAL)c.timer=.59
+     changes.push({j,h:c.h})
+     return false
+   }
+   return true
+ })
+ return changes
 }
-function move(p,i,events=[]){
- p.waiting.push(p.lanes[i].shift())
- while(true){
-   const j=p.waiting.findIndex(n=>p.rows.some(r=>r[0]===n))
-   if(j<0)return
-   const n=p.waiting.splice(j,1)[0]
-   const row=p.rows.findIndex(r=>r[0]===n)
-   events.push({row,n,slot:j})
-   p.rows[row].shift()
- }
+function blocked(p){
+ return p.traffic.length===CAP&&!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n)))
 }
 const route=document.createElementNS('http://www.w3.org/2000/svg','path')
-route.setAttribute('d','M50 92H26A18 18 0 0 1 8 74V26A18 18 0 0 1 26 8H74A18 18 0 0 1 92 26V74A18 18 0 0 1 74 92Z')
-const lengthOfLap=route.getTotalLength()
-const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function lap(n,source){
- const road=$('road'),box=road.getBoundingClientRect()
- road.insertAdjacentHTML('beforeend',car(n))
- const driver=road.lastElementChild
- driver.classList.add('driver')
- const size=box.width/100
- const frames=[{offset:0,transform:'translate('+(source.left+source.width/2-box.left)+'px,'+(source.top+source.height/2-box.top)+'px) rotate(-90deg)'}]
- for(let i=0;i<=96;i++){
-   const d=i*lengthOfLap/96
-   const a=route.getPointAtLength(d),b=route.getPointAtLength(d+.1)
-   let angle=i===96?180:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI
-   if(i<48&&angle>90)angle-=360
-   frames.push({offset:.15+.75*i/96,transform:'translate('+a.x*size+'px,'+a.y*size+'px) rotate('+angle+'deg)'})
- }
- frames.push({offset:1,transform:'translate('+(30.6+19.4*state.waiting.length)*size+'px,'+92*size+'px) rotate(180deg)'})
- const anim=driver.animate(frames,{duration:1050,fill:'forwards'})
- await new Promise(done=>{anim.onfinish=done;setTimeout(done,1300)})
- driver.remove()
+route.setAttribute('d','M50 92H74A18 18 0 0 0 92 74V26A18 18 0 0 0 74 8H26A18 18 0 0 0 8 26V74A18 18 0 0 0 26 92Z')
+const length=route.getTotalLength()
+let stage,state,historyList,gates,stamp=0
+const drivers=new Map()
+function board(){
+ $('lot').innerHTML=state.cols.map(c=>'<div class="row">'+Array.from({length:c.h},()=>car(c.n)).join('')+'</div>').join('')
+ const box=$('road').getBoundingClientRect()
+ gates=Array.from($('lot').children,col=>{
+   const r=col.getBoundingClientRect()
+   return .5+(.5-(r.left+r.width/2-box.left)/box.width)*100/length
+ })
+ if(state.cleared===state.total)$('lot').textContent='⚑ ステージクリア！'
 }
-function stackCars(){
- document.querySelectorAll('.row').forEach((col,j)=>Array.from(col.children).forEach((el,i)=>{
-   el.style.animation='stack .34s '+(j*35+i*75)+'ms backwards'
- }))
-}
-let busy=false
-async function play(i){
- if(busy)return
- if(!state.lanes[i].length||state.waiting.length>=3)return
- historyList.push(JSON.parse(JSON.stringify(state)))
- const events=[]
- const result=JSON.parse(JSON.stringify(state))
- move(result,i,events)
- busy=true
- const origin=$('queue').children[i].firstChild.getBoundingClientRect()
- const n=state.lanes[i].shift()
- draw()
- $('queue').children[i].classList.add('feeding')
- $('status').textContent='周回中…'
- await lap(n,origin)
- state.waiting.push(n)
- draw()
- for(const [index,e] of events.entries()){
-   $('status').textContent=index ? (index+1)+'連鎖！' : 'ペア成立！'
-   const targets=[document.querySelectorAll('.row')[e.row].firstChild,document.querySelectorAll('.slot')[e.slot].firstChild]
-   targets.forEach(t=>t.classList.add('pop'))
-   await new Promise(done=>setTimeout(done,210))
-   state.rows[e.row].shift()
-   state.waiting.splice(e.slot,1)
-   draw()
-   const col=$('lot').children[e.row]
-   if(col && col.children.length){
-     Array.from(col.children).forEach(el=>el.style.animation='drop .23s ease-out')
-     await wait(235)
-   }
- }
- state=result
- busy=false
- draw()
- if(events.length>1){
-   $('burst').textContent=events.length+'連鎖！'
-  
-   $('burst').classList.remove('flash')
-   void $('burst').offsetWidth
-   $('burst').classList.add('flash')
- }
-}
-function draw(){
- const {rows,lanes,waiting}=state
- document.querySelectorAll('footer button').forEach(b=>b.disabled=busy)
- $('road').classList.toggle('danger',waiting.length===2)
- const left=rows.reduce((sum,r)=>sum+r.length,0),blocked=waiting.length===3
+function render(){
+ const {traffic,lanes,cleared,total}=state
+ const full=traffic.length===CAP,won=cleared===total
+ $('road').classList.toggle('danger',full)
+ $('meter').textContent=traffic.length+' / 5'
  $('level').textContent='STAGE '+stage
- $('count').textContent='残り '+left
- $('lot').innerHTML=left?rows.map(r=>'<div class="row">'+r.map((n,i)=>car(n,i===0)).join('')+'</div>').join(''):'⚑　クリア！'
- $('slots').innerHTML=[0,1,2].map(i=>'<div class="slot">'+(i<waiting.length?car(waiting[i]):'')+'</div>').join('')
- $('status').textContent=!left?'すべての車を送り出しました！':blocked?'満車です。一手戻してみよう':waiting.length===2?'残り1枠！ 白枠に合う車を選ぼう':'下の列をタップして白枠の車とペアに'
- $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" onclick="play('+i+')" '+(busy||!r.length||blocked?'disabled':'')+'>'+r.slice(0,3).map(n=>car(n)).join('')+'</button>').join('')
- $('queue').hidden=!left
- $('next').hidden=!!left
+ $('count').textContent='残り '+(total-cleared)+'列'
+ $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===4?'あと1台！ 上から入れる色を選ぼう':'同じ色を縦に5台。空いた列には新しい色もOK'
+ $('queue').hidden=won
+ $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" onclick="play('+i+')" '+(full||!r.length?'disabled':'')+'>'+r.slice(0,3).map(n=>car(n)).join('')+'</button>').join('')
+ $('next').hidden=!won
  $('next').textContent=stage===30?'最初から遊ぶ':'次のステージへ'
- $('undo').disabled=busy||!historyList.length
+ $('undo').disabled=!historyList.length
+ for(const [id,el] of drivers)if(!traffic.some(v=>v.id===id)){el.remove();drivers.delete(id)}
+ for(const v of traffic)if(!drivers.has(v.id)){
+   $('road').insertAdjacentHTML('beforeend',car(v.n))
+   const el=$('road').lastElementChild
+   el.classList.add('driver');drivers.set(v.id,el)
+ }
+ position()
+}
+function position(){
+ for(const v of state.traffic){
+   const el=drivers.get(v.id)
+   let x,y,angle
+   if(v.d<0){
+     const k=Math.min(1,-v.d/.08)
+     x=50+(v.lane-1)*34*k;y=92+30*k;angle=90*(1-k)
+     el.style.visibility=v.d<-.08?'hidden':'visible'
+   }else{
+     el.style.visibility='visible'
+     const d=v.d%1*length,a=route.getPointAtLength(d),b=route.getPointAtLength(d+.2)
+     x=a.x;y=a.y;angle=90+Math.atan2(b.y-y,b.x-x)*180/Math.PI
+   }
+   el.style.transform='translate('+x*10+'%,'+y*100/12+'%) rotate('+angle+'deg)'
+ }
+}
+function play(i){
+ const copy=JSON.stringify(state)
+ if(!dispatch(state,i))return
+ historyList.push(copy)
+ render()
+ $('queue').children[i].classList.add('feeding')
+}
+function reset(){
+ drivers.forEach(el=>el.remove());drivers.clear()
+ $('burst').classList.remove('flash')
+ board();render()
+}
+function undo(){
+ if(historyList.length){state=JSON.parse(historyList.pop());reset()}
 }
 function start(s){
  stage=s;state=generate(s);historyList=[]
  try{localStorage.stage=s}catch{}
- draw()
- stackCars()
+ reset()
+ document.querySelectorAll('.row').forEach((col,j)=>Array.from(col.children).forEach((el,i)=>{
+   el.style.animation='stack .32s '+(j*30+i*55)+'ms backwards'
+ }))
+}
+function animate(now){
+ const dt=Math.min(.08,(now-stamp)/1000);stamp=now
+ if(state.traffic.length||state.cols.some(c=>c.timer)){
+   const changes=tick(state,dt,gates)
+   if(changes.length){
+     board();render()
+     for(const e of changes){
+       if(e.clear){
+         const el=$('burst')
+         el.textContent=e.clear>1?e.clear+'連鎖！':'5台そろった！'
+         el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')
+       }else{
+         const el=$('lot').children[e.j].lastElementChild
+         el.animate([{transform:'translateY(-'+(6-e.h)*125+'%)'},{transform:'translateY(8%)',offset:.84},{transform:'none'}],300)
+       }
+     }
+   }else position()
+   state.cols.forEach((c,j)=>{
+     if(c.timer&&c.timer<=.28)$('lot').children[j].classList.add('pop')
+   })
+ }
+ requestAnimationFrame(animate)
 }
 let saved=1
-try{saved=Number(localStorage.stage)||1}catch{}
+try{saved=+localStorage.stage}catch{}
 start(Number.isInteger(saved)&&saved>=1&&saved<=30?saved:1)
+requestAnimationFrame(animate)
 </script></html>

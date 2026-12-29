@@ -1,32 +1,36 @@
-const fs = require('fs')
-const assert = require('node:assert/strict')
-const script = fs.readFileSync('src/main/assets/index.html','utf8').split('<script>')[1]
-const {generate,move} = Function(script.split('const route')[0]+';return {generate,move}')()
-function solve(p,limit,seen=new Set()){
- if(!p.rows.flat().length)return []
- if(p.waiting.length>limit)return null
- const key=JSON.stringify(p)
+const assert=require('node:assert/strict')
+const script=require('fs').readFileSync('src/main/assets/index.html','utf8').split('<script>')[1]
+const {generate,dispatch,tick,blocked,fits}=Function(script.split('const route')[0]+';return {generate,dispatch,tick,blocked,fits}')()
+function settle(p){
+ const gates=p.cols.map((_,i)=>.5+((p.cols.length-1)/2-i)*.05)
+ for(let i=0;i<200;i++){
+   tick(p,.05,gates)
+   if(!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n))))return
+ }
+ throw Error('not settled')
+}
+function solve(p,seen=new Set()){
+ if(p.cleared===p.total)return []
+ if(blocked(p))return null
+ const key=JSON.stringify([p.cols,p.lanes,p.traffic.map(v=>v.n)])
  if(seen.has(key))return null
  seen.add(key)
- for(const [lane,cars] of p.lanes.entries()){
-   if(!cars.length)continue
-   const next=structuredClone(p),events=[]
-   move(next,lane,events)
-   const animated=structuredClone(p)
-   animated.waiting.push(animated.lanes[lane].shift())
-   for(const {slot,row,n} of events){
-     assert.equal(animated.rows[row].shift(),n)
-     assert.equal(animated.waiting.splice(slot,1)[0],n)
-   }
-   assert.deepEqual(animated,next)
-   const path=solve(next,limit,seen)
-   if(path)return [lane,...path]
+ for(let i=0;i<3;i++){
+   const q=structuredClone(p)
+   if(!dispatch(q,i))continue
+   settle(q)
+   const path=solve(q,seen)
+   if(path)return [i,...path]
  }
  return null
 }
 for(let s=1;s<=30;s++){
- const path=solve(generate(s),2)
- assert.ok(path,'unsolvable stage '+s)
- if(s>=9)assert.equal(solve(generate(s),1),null)
- if(s===1||s===9)console.log(s,path.join(''))
+ const path=solve(generate(s))
+ assert.ok(path,'stage '+s)
+ if(s===1)console.log(path.join(''))
 }
+const p=generate(1)
+for(const i of [0,0,1])dispatch(p,i)
+settle(p)
+assert.equal(p.cleared,1)
+assert.equal(p.cols[0].h,2)
