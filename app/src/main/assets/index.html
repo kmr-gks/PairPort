@@ -7,10 +7,10 @@ main{width:96vw;max-width:54vh;width:min(96vw,52vh,440px);margin:2vh auto}
 header,footer,#queue,#slots{display:flex;justify-content:space-between;align-items:center}
 header{padding:0 3%;font-size:18px}small{letter-spacing:2px;font-size:12px}
 #road{position:relative;width:100%;padding-top:100%;margin:3% auto;background:#334d60;border-radius:25%;box-shadow:0 5px #213547}
-#road:before{content:"";position:absolute;top:8%;left:8%;bottom:8%;right:8%;border:2px dashed #ffffff65;border-radius:22%}
+#road:before{content:"";position:absolute;top:8%;left:8%;bottom:8%;right:8%;border:2px dashed rgba(255,255,255,.4);border-radius:22%}
 #lot{position:absolute;top:16%;left:16%;bottom:16%;right:16%;background:#abe1ce;border-radius:15%;display:flex;flex-direction:column;justify-content:center;align-items:center;box-shadow:inset 0 4px #80bfad}
 .row{display:flex;justify-content:center;height:22%;width:96%;align-items:center}
-.car{position:relative;display:inline-grid;place-items:center;background:var(--c);width:20%;aspect-ratio:1.42;border-radius:27%;margin:1%;box-shadow:inset 0 -3px #0003,inset 0 3px #fff6,0 2px 0 #142d40;color:white;font-size:min(4vw,2.3vh);line-height:1}
+.car{position:relative;display:inline-flex;justify-content:center;align-items:center;background:var(--c);width:20%;aspect-ratio:1.42;border-radius:27%;margin:1%;box-shadow:inset 0 -3px rgba(0,0,0,.2),inset 0 3px rgba(255,255,255,.4),0 2px 0 #142d40;color:white;font-size:min(4vw,2.3vh);line-height:1}
 .car:before{content:"";position:absolute;top:10%;bottom:10%;left:15%;right:15%;background:#20364c;border-radius:28%;border-inline:3px solid #597688}
 .car:after{content:attr(data-mark);z-index:1}
 .front{outline:2px solid white}
@@ -43,33 +43,41 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 #meter{position:absolute;right:0;bottom:0;background:#103550;color:white;border-radius:14px;padding:5px 10px;z-index:7}
 .danger #meter{background:#c54132}
 .danger:before{border-color:#ffb380!important}
-#lot{padding:3% 2%;justify-content:space-evenly}
+#lot{padding:3% 2%;justify-content:space-around;justify-content:space-evenly}
 .row{height:100%;width:23%;position:relative}
 .row:before{content:'▼';color:#287366;position:absolute;top:0;font-size:10px}
 .row .car{width:65%;height:17%;margin:0 0 3%;font-size:12px}
-.car{border-radius:32%;box-shadow:inset 0 3px #ffffff77,inset 0 -3px #0003,0 2px #183242}
+.car{border-radius:32%;box-shadow:inset 0 3px rgba(255,255,255,.47),inset 0 -3px rgba(0,0,0,.2),0 2px #183242}
 .car:before{border:0;top:19%;bottom:15%;left:9%;right:9%;border-top:4px solid #37526a;border-bottom:3px solid #37526a}
 #road .driver{width:10%;height:12%;left:-5%;top:-6%;will-change:transform}
 #queue .car{width:38%;height:33%}
-#queue button{flex-direction:column;justify-content:start}
+/* Legacy WebView uses a native button layout. Size the flex column separately. */
+#queue button{position:relative;display:block}
+.lane{position:absolute;top:4%;bottom:4%;left:4%;right:4%;display:flex;flex-direction:column;align-items:center}
 #queue button:disabled{opacity:.8}
 #burst{top:43%;z-index:8;color:#fff;font-size:26px;text-shadow:0 2px 5px #003248;pointer-events:none}
 #status{font-size:13px}
 .pop{animation:pop .28s both}
 
-.car{border-radius:33% 33% 24% 24%;background:linear-gradient(90deg,#0002,transparent 27%,#ffffff30 60%,#0002),var(--c)}
+.car{border-radius:33% 33% 24% 24%;background:linear-gradient(90deg,rgba(0,0,0,.13),transparent 27%,rgba(255,255,255,.19) 60%,rgba(0,0,0,.13)),var(--c)}
 .car:before{top:18%;bottom:16%;left:10%;right:10%;border-top:5px solid #547995;border-bottom:4px solid #48687f;box-shadow:-5px 0 0 -3px #172636,5px 0 0 -3px #172636}
-.car:after{position:absolute;top:0;left:0;width:100%;height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 25% 10%,#fffbcd 0 6%,transparent 7%),radial-gradient(ellipse at 75% 10%,#fffbcd 0 6%,transparent 7%)}
+.car:after{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;justify-content:center;align-items:center;background:radial-gradient(ellipse at 25% 10%,#fffbcd 0 6%,transparent 7%),radial-gradient(ellipse at 75% 10%,#fffbcd 0 6%,transparent 7%)}
 #queue .car{height:32%}
 </style>
 <main>
 <header>ペアポート <small id="level"></small><span id="count"></span></header>
 <div id="road"><div id="burst"></div><div id="lot"></div><span id="meter"></span></div>
 <div id="status" aria-live="polite"></div>
-<section id="queue"></section><button id="next" onclick="start(stage%30+1)">次へ</button>
-<footer><button id="undo" onclick="undo()">↶ 一手戻す</button><button onclick="start(stage)">やり直す</button></footer>
+<section id="queue"></section><button id="next" >次へ</button>
+<footer><button id="undo" >↶ 一手戻す</button><button id="retry">やり直す</button></footer>
 </main>
+<script type="text/javascript">
+window.addEventListener('error',function(event){
+ document.getElementById('status').textContent='表示エラー ('+event.lineno+'): '+event.message
+})
+</script>
 <script>
+(function(){
 const $=id=>document.getElementById(id)
 const colors=['#ff6461','#ffbc28','#25c5ed','#a48aff','#36c885','#ff85bc']
 const car=(n,front=false)=>'<span class="car '+(front?'front':'')+'" style="--c:'+colors[n]+'" data-mark="'+'●▲◆★＋♥'[n]+'"></span>'
@@ -151,9 +159,22 @@ function tick(p,dt,gates){
 function blocked(p){
  return p.traffic.length===CAP&&!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n)))
 }
-const route=document.createElementNS('http://www.w3.org/2000/svg','path')
-route.setAttribute('d','M50 92H74A18 18 0 0 0 92 74V26A18 18 0 0 0 74 8H26A18 18 0 0 0 8 26V74A18 18 0 0 0 26 92Z')
-const length=route.getTotalLength()
+// Construct the rounded square in game coordinates, independent of SVG layout.
+const route = (() => {
+ const radius=18, straight=48, arc=radius*Math.PI/2
+ const side=straight+arc
+ function point(fraction){
+   const distance=(fraction%1)*4*side+straight/2
+   const quarter=Math.floor(distance/side)
+   const local=distance-quarter*side
+   const turn=Math.max(0,local-straight)/radius
+   let x=26+Math.min(local,straight)+radius*Math.sin(turn)
+   let y=74+radius*Math.cos(turn)
+   for(let i=0;i<quarter;i++) [x,y]=[y,100-x]
+   return {x,y,angle:90-quarter*90-turn*180/Math.PI}
+ }
+ return {perimeter:4*side,point}
+})()
 let stage,state,historyList,gates,stamp=0
 const drivers=new Map()
 function board(){
@@ -161,7 +182,7 @@ function board(){
  const box=$('road').getBoundingClientRect()
  gates=Array.from($('lot').children,col=>{
    const r=col.getBoundingClientRect()
-   return .5+(.5-(r.left+r.width/2-box.left)/box.width)*100/length
+   return box.width ? .5+(.5-(r.left+r.width/2-box.left)/box.width)*100/route.perimeter : .5
  })
  if(state.cleared===state.total)$('lot').textContent='⚑ ステージクリア！'
 }
@@ -174,7 +195,7 @@ function render(){
  $('count').textContent='残り '+(total-cleared)+'列'
  $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===4?'あと1台！ 上から入れる色を選ぼう':'同じ色を縦に5台。空いた列には新しい色もOK'
  $('queue').hidden=won
- $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" onclick="play('+i+')" '+(full||!r.length?'disabled':'')+'>'+r.slice(0,3).map(n=>car(n)).join('')+'</button>').join('')
+ $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" data-lane="'+i+'" '+(full||!r.length?'disabled':'')+'><span class="lane">'+r.slice(0,3).map(n=>car(n)).join('')+'</span></button>').join('')
  $('next').hidden=!won
  $('next').textContent=stage===30?'最初から遊ぶ':'次のステージへ'
  $('undo').disabled=!historyList.length
@@ -196,8 +217,8 @@ function position(){
      el.style.visibility=v.d<-.08?'hidden':'visible'
    }else{
      el.style.visibility='visible'
-     const d=v.d%1*length,a=route.getPointAtLength(d),b=route.getPointAtLength(d+.2)
-     x=a.x;y=a.y;angle=90+Math.atan2(b.y-y,b.x-x)*180/Math.PI
+     const pos=route.point(v.d)
+     x=pos.x;y=pos.y;angle=pos.angle
    }
    el.style.transform='translate('+x*10+'%,'+y*100/12+'%) rotate('+angle+'deg)'
  }
@@ -219,9 +240,9 @@ function undo(){
 }
 function start(s){
  stage=s;state=generate(s);historyList=[]
- try{localStorage.stage=s}catch{}
+ try{localStorage.stage=s}catch(ignored){}
  reset()
- document.querySelectorAll('.row').forEach((col,j)=>Array.from(col.children).forEach((el,i)=>{
+ Array.from(document.querySelectorAll('.row')).forEach((col,j)=>Array.from(col.children).forEach((el,i)=>{
    el.style.animation='stack .32s '+(j*30+i*55)+'ms backwards'
  }))
 }
@@ -238,7 +259,7 @@ function animate(now){
          el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')
        }else{
          const el=$('lot').children[e.j].lastElementChild
-         el.animate([{transform:'translateY(-'+(6-e.h)*125+'%)'},{transform:'translateY(8%)',offset:.84},{transform:'none'}],300)
+         if(el.animate)el.animate([{transform:'translateY(-'+(6-e.h)*125+'%)'},{transform:'translateY(8%)',offset:.84},{transform:'none'}],300)
        }
      }
    }else position()
@@ -248,8 +269,17 @@ function animate(now){
  }
  requestAnimationFrame(animate)
 }
+$('queue').addEventListener('click',function(event){
+ const button=event.target.closest('button[data-lane]')
+ if(button&&!button.disabled)play(Number(button.dataset.lane))
+})
+$('undo').onclick=undo
+$('retry').onclick=()=>start(stage)
+$('next').onclick=()=>start(stage%30+1)
 let saved=1
-try{saved=+localStorage.stage}catch{}
+try{saved=+localStorage.stage}catch(ignored){}
 start(Number.isInteger(saved)&&saved>=1&&saved<=30?saved:1)
+window.addEventListener('resize',()=>{if(state.cleared!==state.total)board()})
 requestAnimationFrame(animate)
+})()
 </script></html>
