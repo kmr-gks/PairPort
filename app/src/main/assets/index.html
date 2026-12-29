@@ -51,14 +51,40 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 .lane .car{position:absolute;left:25%;top:0;width:50%;height:33.33%;transition:transform .34s cubic-bezier(.35,.05,.22,1) .055s,opacity .3s}
 #status{transition:opacity .14s}
 .departing #status{opacity:0}
+
+#level,#back{padding:8px 12px;font-size:14px;border-radius:12px;color:white;background:#10695e;box-shadow:0 3px #084f46}
+#level:after{content:' ▾'}
+#picker{position:fixed;z-index:20;top:0;left:0;right:0;bottom:0;background:#e9f6f1;overflow:auto;padding:16px}
+#picker section{margin:auto;max-width:440px;text-align:left}
+#picker header{padding:0}
+#picker h2{font-size:14px;margin:18px 0 6px}
+#picker p{font-size:12px;margin:10px 0;font-weight:normal}
+#picker button[data-stage]{border-radius:11px;padding:8px 2px;min-height:40px;width:18%;margin:4px 1%}
+#picker #labs button{width:98%;padding:9px 12px;text-align:left;font-size:14px}
+#labs small{display:block;letter-spacing:0;font-weight:normal;margin:3px 0 0;font-size:12px}
+#picker button[aria-current=true]{background:#10695e;color:white}
+.row.locked:after,.row.frozen:after{position:absolute;top:4%;left:0;width:100%;border-radius:6px;padding:4px 0;font-size:12px;content:attr(data-rule);background:#16354c;color:white}
+.row.frozen:after{background:#b9efff;color:#005676;border:1px solid #4aabca}
+.locked .car{opacity:.52}
+.lane .covered svg{filter:brightness(0) opacity(.6)}
 </style>
 <main>
-<header>ペアポート <small id="level"></small><span id="count"></span></header>
+<header>ペアポート <button id="level" aria-haspopup="dialog"></button><span id="count"></span></header>
 <div id="road"><div id="burst"></div><div id="lot"></div><span id="meter"></span></div>
 <div id="status" aria-live="polite"></div>
 <section id="queue"></section><button id="next" >次へ</button>
 <footer><button id="undo" >↶ 一手戻す</button><button id="retry">やり直す</button></footer>
 </main>
+<div id="picker" role="dialog" aria-modal="true" aria-labelledby="title" hidden>
+<section>
+<header><span id="title">ステージ選択</span><button id="back">戻る</button></header>
+<p>選ぶと最初から開始します。戻るとプレイを再開します。</p>
+<h2>動作チェック</h2>
+<div id="labs"></div>
+<h2>通常ステージ</h2>
+<div id="regular"></div>
+</section>
+</div>
 <script type="text/javascript">
 window.addEventListener('error',function(event){
  document.getElementById('status').textContent='表示エラー ('+event.lineno+'): '+event.message
@@ -91,8 +117,25 @@ function car(n){
   <path stroke="#f2f7fa" stroke-width="3" d="M24 64h8"/>
  </svg></span>`
 }
-const CAP=5, GOAL=5
+const GOAL=5
+// Each stack is [color, height, optional unlock threshold, optional ice].
+const labs=[
+ {title:'入門',hint:'各列に1台ずつ送って消す',cols:[[0,4],[1,4],[2,4]],lanes:[[0],[1],[2]]},
+ {title:'連鎖',hint:'3列を続けてそろえる',cols:[[2,3],[3,4],[4,3]],lanes:[[2,2],[3],[4,4]]},
+ {title:'渋滞',hint:'周回は2台まで。空き列を作ろう',cap:2,cols:[[1,4],[5,3],[0,4]],lanes:[[2,1,2],[2,5,5,2],[0,2]]},
+ {title:'目隠し',hint:'後ろの車は先頭に出ると色が判明',fog:true,cols:[[0,2],[3,2],[1,2]],lanes:[[1,3,0],[0,1,3],[3,0,1]]},
+ {title:'ロックと氷',hint:'鍵はあと何列で開くかを表示。氷は同色1台で解凍',cols:[[0,4],[2,3,1],[4,3,0,true]],lanes:[[2,4],[0,4],[4,2]]},
+ {title:'総合チャレンジ',hint:'周回3台・目隠し・ロック・氷',cap:3,fog:true,cols:[[2,3],[0,3,1],[4,2,2,true],[1,3,0,true]],lanes:[[4,2,0,4],[0,1,1,4],[2,1,4]]}
+]
+const lastStage=30+labs.length
+function practice(spec){
+ const cols=spec.cols.map(([n,h,lock,ice])=>({n,h,lock:lock||0,ice:!!ice,timer:0}))
+ const lanes=spec.lanes.map(l=>l.slice())
+ const colorsUsed=new Set(cols.map(c=>c.n).concat(...lanes))
+ return {cols,lanes,traffic:[],cleared:0,total:colorsUsed.size,combo:0,window:0,id:0,cap:spec.cap||5,fog:spec.fog}
+}
 function generate(s){
+ if(s>30)return practice(labs[s-31])
  let seed=319*s
  const rand=n=>Math.floor((seed=seed*16807%2147483647)*n/2147483647)
  const palette=[0,1,2,3,4,5]
@@ -122,16 +165,16 @@ function generate(s){
    const options=later.filter(r=>r.length)
    send(options[rand(options.length)].shift())
  }
- return {cols,lanes,traffic:[],cleared:0,total:cols.length+reserve.length,combo:0,window:0,id:0}
+ return {cap:5,cols,lanes,traffic:[],cleared:0,total:cols.length+reserve.length,combo:0,window:0,id:0}
 }
 function fits(p,c,n){
- return !c.timer && (c.n===n || (c.n===null&&!p.cols.some(x=>x.n===n)))
+ return !(c.lock>p.cleared) && !c.timer && (c.n===n || (c.n===null&&!p.cols.some(x=>x.n===n)))
 }
 function dispatch(p,i){
- if(!p.lanes[i].length||p.traffic.length>=CAP)return false
+ if(!p.lanes[i].length||p.traffic.length>=p.cap)return false
  // Reserve a gap at the merge point even for cars on later laps.
  let d=Math.min(-.17,...p.traffic.map(v=>v.d-.055))
- for(let attempt=0;attempt<CAP;attempt++){
+ for(let attempt=0;attempt<p.cap;attempt++){
    const near=p.traffic.find(v=>Math.abs(v.d-d-Math.round(v.d-d))<.054)
    if(!near)break
    d=near.d-Math.round(near.d-d)-.055
@@ -157,6 +200,11 @@ function tick(p,dt,gates){
    for(let j=0;j<p.cols.length;j++){
      const c=p.cols[j],gate=gates[j]
      if(v.d<0||Math.floor(prev-gate)===Math.floor(v.d-gate)||!fits(p,c,v.n))continue
+     if(c.ice){
+       c.ice=false
+       changes.push({thaw:true})
+       return false
+     }
      c.n=v.n
      if(++c.h===GOAL)c.timer=.59
      changes.push({j,h:c.h})
@@ -167,7 +215,7 @@ function tick(p,dt,gates){
  return changes
 }
 function blocked(p){
- return p.traffic.length===CAP&&!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n)))
+ return p.traffic.length===p.cap&&!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n)))
 }
 // Construct the rounded square in game coordinates, independent of SVG layout.
 const route = (() => {
@@ -188,7 +236,12 @@ const route = (() => {
 let stage,state,historyList,gates,stamp=0
 const drivers=new Map()
 function board(){
- $('lot').innerHTML=state.cols.map(c=>'<div class="row">'+Array.from({length:c.h},()=>car(c.n)).join('')+'</div>').join('')
+ $('lot').innerHTML=state.cols.map(c=>{
+   const locked=c.lock>state.cleared
+   const kind=locked?'locked':c.ice?'frozen':''
+   const rule=locked?'鍵 '+(c.lock-state.cleared):c.ice?'氷':''
+   return '<div class="row '+kind+'" data-rule="'+rule+'">'+Array.from({length:c.h},()=>car(c.n)).join('')+'</div>'
+ }).join('')
  const box=$('road').getBoundingClientRect()
  gates=Array.from($('lot').children,col=>{
    const r=col.getBoundingClientRect()
@@ -198,12 +251,12 @@ function board(){
 }
 function render(){
  const {traffic,lanes,cleared,total}=state
- const full=traffic.length===CAP,won=cleared===total
+ const full=traffic.length===state.cap,won=cleared===total
  $('road').classList.toggle('danger',full)
- $('meter').textContent=traffic.length+' / 5'
- $('level').textContent='STAGE '+stage
+ $('meter').textContent=traffic.length+' / '+state.cap
+ $('level').textContent=label(stage)
  $('count').textContent='残り '+(total-cleared)+'列'
- $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===4?'あと1台！ 上から入れる色を選ぼう':'同じ色を縦に5台。空いた列には新しい色もOK'
+ $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===state.cap-1?'あと1台！ 上から入れる色を選ぼう':stage>30?labs[stage-31].hint:'同じ色を縦に5台。空いた列には新しい色もOK'
  $('queue').hidden=won
  lanes.forEach((r,i)=>{
    const btn=$('queue').children[i]
@@ -211,7 +264,7 @@ function render(){
    btn.setAttribute('aria-label',(i+1)+'列目 '+(r.length?names[r[0]]+'の車':'空'))
  })
  $('next').hidden=!won
- $('next').textContent=stage===30?'最初から遊ぶ':'次のステージへ'
+ $('next').textContent=stage===lastStage?'ステージ選択':stage===30?'最初から遊ぶ':'次のステージへ'
  $('undo').disabled=!historyList.length
  for(const [id,el] of drivers)if(!traffic.some(v=>v.id===id)){el.remove();drivers.delete(id)}
  for(const v of traffic)if(!drivers.has(v.id)){
@@ -244,6 +297,8 @@ function position(){
 function alignLane(lane){
  Array.from(lane.children).forEach((el,j)=>{
    el.style.transform='translateY('+(100*j)+'%) scale('+(j ? .87:1)+')'
+   el.classList.toggle('covered',!!state.fog&&j>0)
+   if(state.fog)el.setAttribute('aria-label',j?'色は非公開':names[state.lanes[Number(lane.parentNode.dataset.lane)][0]]+'の車')
    el.style.opacity=j ? .8:1
  })
 }
@@ -289,11 +344,13 @@ function start(s){
 }
 function animate(now){
  const dt=Math.min(.08,(now-stamp)/1000);stamp=now
+ if(!$("picker").hidden){requestAnimationFrame(animate);return}
  if(state.traffic.length||state.cols.some(c=>c.timer)){
    const changes=tick(state,dt,gates)
    if(changes.length){
      board();render()
      for(const e of changes){
+       if(e.thaw){$('status').textContent='解凍！ 次から入庫できます';continue}
        if(e.clear){
          const el=$('burst')
          el.textContent=e.clear>1?e.clear+'連鎖！':'5台そろった！'
@@ -316,10 +373,31 @@ $('queue').addEventListener('click',function(event){
 })
 $('undo').onclick=undo
 $('retry').onclick=()=>start(stage)
-$('next').onclick=()=>start(stage%30+1)
+function label(s){return s>30?'検証 '+(s-30):'STAGE '+s}
+function picker(open){
+ $('picker').hidden=!open
+ document.querySelector('main').hidden=open
+ if(open){
+   Array.from($('picker').querySelectorAll('[data-stage]')).forEach(btn=>{
+     btn.setAttribute('aria-current',String(Number(btn.dataset.stage)===stage))
+   })
+   $('picker').scrollTop=0
+   $('back').focus()
+ }else $('level').focus()
+}
+$('labs').innerHTML=labs.map((spec,i)=>'<button data-stage="'+(31+i)+'">'+(i+1)+'　'+spec.title+'<small>'+spec.hint+'</small></button>').join('')
+$('regular').innerHTML=Array.from({length:30},(_,i)=>'<button data-stage="'+(i+1)+'">'+(i+1)+'</button>').join('')
+$('picker').addEventListener('click',event=>{
+ const btn=event.target.closest('[data-stage]')
+ if(btn){picker(false);start(Number(btn.dataset.stage))}
+})
+$('level').onclick=()=>picker(true)
+$('back').onclick=()=>picker(false)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('picker').hidden)picker(false)})
+$('next').onclick=()=>stage===lastStage?picker(true):start(stage===30?1:stage+1)
 let saved=1
 try{saved=+localStorage.stage}catch(ignored){}
-start(Number.isInteger(saved)&&saved>=1&&saved<=30?saved:1)
+start(Number.isInteger(saved)&&saved>=1&&saved<=lastStage?saved:1)
 window.addEventListener('resize',()=>{if(state.cleared!==state.total)board()})
 requestAnimationFrame(animate)
 })()

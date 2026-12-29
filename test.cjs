@@ -26,7 +26,7 @@ function solve(p,seen=new Set()){
  }
  return null
 }
-for(let s=1;s<=30;s++){
+for(let s=1;s<=36;s++){
  const path=solve(generate(s))
  assert.ok(path,'stage '+s)
  if(s===1)console.log(path.join(''))
@@ -49,3 +49,28 @@ assert.equal(dispatch(burst,1),false)
 for(let i=1;i<burst.traffic.length;i++){
  assert.ok(burst.traffic[i-1].d-burst.traffic[i].d>=.054)
 }
+for(let s=31;s<=36;s++){
+ const game=generate(s)
+ const solution=solve(game)
+ assert.equal(solution.length,game.lanes.flat().length)
+}
+const jam=generate(33)
+dispatch(jam,0)
+dispatch(jam,1)
+assert.ok(blocked(jam))
+const challenge=generate(36)
+assert.equal(challenge.cap,3)
+assert.ok(challenge.fog)
+assert.ok(!fits(challenge,challenge.cols[1],0))
+dispatch(challenge,1)
+dispatch(challenge,0)
+dispatch(challenge,0)
+settle(challenge)
+dispatch(challenge,2)
+settle(challenge)
+assert.equal(challenge.cleared,1)
+assert.equal(challenge.cols[1].h,4)
+dispatch(challenge,2)
+settle(challenge)
+assert.equal(challenge.cols[3].ice,false)
+assert.equal(challenge.cols[3].h,3)
