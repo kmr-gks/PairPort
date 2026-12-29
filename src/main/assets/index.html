@@ -28,10 +28,17 @@ button:disabled{opacity:.45}
 footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 #next{width:100%;background:#126960;color:white;margin-top:2vh}
 [hidden]{display:none!important}
+
+#burst{position:absolute;top:3%;width:100%;color:#ffe878;font-size:20px;opacity:0}
+.flash{animation:flash 1.1s ease}
+@keyframes flash{0%{transform:scale(.5)}20%,80%{opacity:1;transform:scale(1.15)}}
+.danger .slot:empty{border-color:#ffd060;background:#9c492b}
+#slots .pop,.pop{animation:pop .22s forwards}
+@keyframes pop{40%{transform:scale(1.23);box-shadow:0 0 14px 5px #fff59d}100%{opacity:0;transform:scale(.25)}}
 </style>
 <main>
 <header>ペアポート <small id="level"></small><span id="count"></span></header>
-<div id="road"><div id="lot"></div><div id="slots"></div></div>
+<div id="road"><div id="burst"></div><div id="lot"></div><div id="slots"></div></div>
 <div id="status" aria-live="polite"></div>
 <section id="queue"></section><button id="next" onclick="start(stage%30+1)">次へ</button>
 <footer><button id="undo" onclick="state=historyList.pop();draw()">↶ 一手戻す</button><button onclick="start(stage)">やり直す</button></footer>
@@ -41,7 +48,12 @@ const $=id=>document.getElementById(id)
 const colors=['#ff6461','#ffbc28','#25c5ed','#a48aff','#36c885','#ff85bc']
 const car=(n,front=false)=>'<span class="car '+(front?'front':'')+'" style="--c:'+colors[n]+'" data-mark="'+'●▲◆★＋♥'[n]+'"></span>'
 let stage,state,historyList
-function generate(s){
+function generate(level){
+ const s=[1,2,5,13,18,15,27,22,422,31,286,416,521,152,335,32,248,88,124,48,546,291,564,75,59,561,460,177,499,428][level-1]
+
+ return board(s)
+}
+function board(s){
  let seed=s*719
  const rand=n=>Math.floor(((seed=seed*16807%2147483647)/2147483647)*n)
  const rows=Array.from({length:Math.min(4,2+Math.floor(s/4))},()=>[])
@@ -54,36 +66,75 @@ function generate(s){
    if(pool.length===3||s===1)lanes[rand(3)].push(pool.splice(rand(pool.length),1)[0])
  }
  while(pool.length)lanes[rand(3)].push(pool.shift())
+ if(s>30){
+   const a=lanes.flat()
+   let x=s
+   for(let j=a.length-1;j>0;j--){
+     x=x*16807%2147483647
+     let k=x%(j+1)
+     ;[a[j],a[k]]=[a[k],a[j]]
+   }
+   lanes.splice(0,3,a.slice(0,5),a.slice(5,10),a.slice(10))
+ }
  return {rows,lanes,waiting:[]}
 }
-function move(p,i){
+function move(p,i,events=[]){
  p.waiting.push(p.lanes[i].shift())
  while(true){
    const j=p.waiting.findIndex(n=>p.rows.some(r=>r[0]===n))
    if(j<0)return
    const n=p.waiting.splice(j,1)[0]
-   p.rows.find(r=>r[0]===n).shift()
+   const row=p.rows.findIndex(r=>r[0]===n)
+   events.push({row,n,slot:j})
+   p.rows[row].shift()
  }
 }
-function play(i){
+let busy=false
+async function play(i){
+ if(busy)return
  if(!state.lanes[i].length||state.waiting.length>=3)return
  historyList.push(JSON.parse(JSON.stringify(state)))
- move(state,i)
+ const events=[]
+ const result=JSON.parse(JSON.stringify(state))
+ move(result,i,events)
+ busy=true
+ state.waiting.push(state.lanes[i].shift())
  draw()
+ for(const [index,e] of events.entries()){
+   $('status').textContent=index ? (index+1)+'連鎖！' : 'ペア成立！'
+   const targets=[document.querySelectorAll('.row')[e.row].firstChild,document.querySelectorAll('.slot')[e.slot].firstChild]
+   targets.forEach(t=>t.classList.add('pop'))
+   await new Promise(done=>setTimeout(done,210))
+   state.rows[e.row].shift()
+   state.waiting.splice(e.slot,1)
+   draw()
+ }
+ state=result
+ busy=false
+ draw()
+ if(events.length>1){
+   $('burst').textContent=events.length+'連鎖！'
+  
+   $('burst').classList.remove('flash')
+   void $('burst').offsetWidth
+   $('burst').classList.add('flash')
+ }
 }
 function draw(){
  const {rows,lanes,waiting}=state
+ document.querySelectorAll('footer button').forEach(b=>b.disabled=busy)
+ $('road').classList.toggle('danger',waiting.length===2)
  const left=rows.flat().length,blocked=waiting.length===3
  $('level').textContent='STAGE '+stage
  $('count').textContent='残り '+left
  $('lot').innerHTML=left?rows.map(r=>'<div class="row">'+r.map((n,i)=>car(n,i===0)).join('')+'</div>').join(''):'⚑　クリア！'
  $('slots').innerHTML=[0,1,2].map(i=>'<div class="slot">'+(i<waiting.length?car(waiting[i]):'')+'</div>').join('')
- $('status').textContent=!left?'すべての車を送り出しました！':blocked?'満車です。一手戻してみよう': '下の列をタップ。白枠と同じ車を送ろう'
- $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" onclick="play('+i+')" '+(!r.length||blocked?'disabled':'')+'>'+r.slice(0,3).map(n=>car(n)).join('')+'</button>').join('')
+ $('status').textContent=!left?'すべての車を送り出しました！':blocked?'満車です。一手戻してみよう':waiting.length===2?'残り1枠！ 白枠に合う車を選ぼう':'下の列をタップ。白枠と同じ車を送ろう'
+ $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" onclick="play('+i+')" '+(busy||!r.length||blocked?'disabled':'')+'>'+r.slice(0,3).map(n=>car(n)).join('')+'</button>').join('')
  $('queue').hidden=!left
  $('next').hidden=!!left
  $('next').textContent=stage===30?'最初から遊ぶ':'次のステージへ'
- $('undo').disabled=!historyList.length
+ $('undo').disabled=busy||!historyList.length
 }
 function start(s){
  stage=s;state=generate(s);historyList=[]
@@ -92,5 +143,5 @@ function start(s){
 }
 let saved=1
 try{saved=Number(localStorage.stage)||1}catch{}
-start(saved)
+start(Number.isInteger(saved)&&saved>=1&&saved<=30?saved:1)
 </script></html>
