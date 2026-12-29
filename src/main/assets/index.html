@@ -1,0 +1,96 @@
+<!doctype html><html lang="ja"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ペアポート</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:#e9f6f1;color:#12394a;font:bold 15px system-ui;text-align:center}
+main{width:min(96vw,54vh,440px);margin:2vh auto}
+header,footer,#queue,#slots{display:flex;justify-content:space-between;align-items:center}
+header{padding:0 3%;font-size:18px}small{letter-spacing:2px;font-size:12px}
+#road{position:relative;width:100%;aspect-ratio:1;margin:3% auto;background:#334d60;border-radius:25%;box-shadow:0 5px #213547}
+#road:before{content:"";position:absolute;inset:8%;border:2px dashed #ffffff65;border-radius:22%}
+#lot{position:absolute;inset:16%;background:#abe1ce;border-radius:15%;display:flex;flex-direction:column;justify-content:center;align-items:center;box-shadow:inset 0 4px #80bfad}
+.row{display:flex;justify-content:center;height:22%;width:96%;align-items:center}
+.car{position:relative;display:inline-grid;place-items:center;background:var(--c);width:20%;aspect-ratio:1.42;border-radius:27%;margin:1%;box-shadow:inset 0 -3px #0003,inset 0 3px #fff6,0 2px 0 #142d40;color:white;font-size:min(4vw,2.3vh);line-height:1}
+.car:before{content:"";position:absolute;inset:10% 15%;background:#20364c;border-radius:28%;border-inline:3px solid #597688}
+.car:after{content:attr(data-mark);z-index:1}
+.front{outline:2px solid white}
+#slots{position:absolute;bottom:1%;left:20%;width:60%;height:14%;justify-content:center;gap:4%}
+.slot{width:29%;aspect-ratio:1.42;border:2px dashed #acc3c9;border-radius:25%;background:#334d60}
+.slot .car{width:100%;margin:0;animation:enter .28s ease}
+@keyframes enter{from{transform:translateY(90px) scale(.5)}}
+#status{margin:2.2vh 0 1vh;font-size:clamp(12px,3.6vw,16px)}
+button{cursor:pointer;border:none;border-radius:16px;background:white;color:inherit;font:inherit;padding:12px;box-shadow:0 4px #c2dad3}
+button:active{transform:translateY(3px)}
+button:disabled{opacity:.45}
+#queue button{width:31%;height:min(16vh,28vw);display:flex;align-items:center;flex-direction:column;padding:4px;background:#cfe6df;overflow:hidden}
+#queue .car{width:62%;flex-shrink:0;transform:scale(.78);opacity:.65}
+#queue .car:first-child{transform:none;opacity:1;margin:4%}
+footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
+#next{width:100%;background:#126960;color:white;margin-top:2vh}
+[hidden]{display:none!important}
+</style>
+<main>
+<header>ペアポート <small id="level"></small><span id="count"></span></header>
+<div id="road"><div id="lot"></div><div id="slots"></div></div>
+<div id="status" aria-live="polite"></div>
+<section id="queue"></section><button id="next" onclick="start(stage%30+1)">次へ</button>
+<footer><button id="undo" onclick="state=historyList.pop();draw()">↶ 一手戻す</button><button onclick="start(stage)">やり直す</button></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const colors=['#ff6461','#ffbc28','#25c5ed','#a48aff','#36c885','#ff85bc']
+const car=(n,front=false)=>'<span class="car '+(front?'front':'')+'" style="--c:'+colors[n]+'" data-mark="'+'●▲◆★＋♥'[n]+'"></span>'
+let stage,state,historyList
+function generate(s){
+ let seed=s*719
+ const rand=n=>Math.floor(((seed=seed*16807%2147483647)/2147483647)*n)
+ const rows=Array.from({length:Math.min(4,2+Math.floor(s/4))},()=>[])
+ const lanes=[[],[],[]], pool=[]
+ for(let i=0;i<rows.length*(s<3?3:4);i++){
+   const n=rand(Math.min(6,3+Math.floor(s/5)))
+   rows[i%rows.length].push(n)
+   pool.push(n)
+   // Delay at most two earlier deliveries so a third space stays available.
+   if(pool.length===3||s===1)lanes[rand(3)].push(pool.splice(rand(pool.length),1)[0])
+ }
+ while(pool.length)lanes[rand(3)].push(pool.shift())
+ return {rows,lanes,waiting:[]}
+}
+function move(p,i){
+ p.waiting.push(p.lanes[i].shift())
+ while(true){
+   const j=p.waiting.findIndex(n=>p.rows.some(r=>r[0]===n))
+   if(j<0)return
+   const n=p.waiting.splice(j,1)[0]
+   p.rows.find(r=>r[0]===n).shift()
+ }
+}
+function play(i){
+ if(!state.lanes[i].length||state.waiting.length>=3)return
+ historyList.push(JSON.parse(JSON.stringify(state)))
+ move(state,i)
+ draw()
+}
+function draw(){
+ const {rows,lanes,waiting}=state
+ const left=rows.flat().length,blocked=waiting.length===3
+ $('level').textContent='STAGE '+stage
+ $('count').textContent='残り '+left
+ $('lot').innerHTML=left?rows.map(r=>'<div class="row">'+r.map((n,i)=>car(n,i===0)).join('')+'</div>').join(''):'⚑　クリア！'
+ $('slots').innerHTML=[0,1,2].map(i=>'<div class="slot">'+(i<waiting.length?car(waiting[i]):'')+'</div>').join('')
+ $('status').textContent=!left?'すべての車を送り出しました！':blocked?'満車です。一手戻してみよう': '下の列をタップ。白枠と同じ車を送ろう'
+ $('queue').innerHTML=lanes.map((r,i)=>'<button aria-label="'+(i+1)+'列目" onclick="play('+i+')" '+(!r.length||blocked?'disabled':'')+'>'+r.slice(0,3).map(n=>car(n)).join('')+'</button>').join('')
+ $('queue').hidden=!left
+ $('next').hidden=!!left
+ $('next').textContent=stage===30?'最初から遊ぶ':'次のステージへ'
+ $('undo').disabled=!historyList.length
+}
+function start(s){
+ stage=s;state=generate(s);historyList=[]
+ try{localStorage.stage=s}catch{}
+ draw()
+}
+let saved=1
+try{saved=Number(localStorage.stage)||1}catch{}
+start(saved)
+</script></html>
