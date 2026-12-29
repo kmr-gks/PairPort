@@ -67,6 +67,10 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 .row.frozen:after{background:#b9efff;color:#005676;border:1px solid #4aabca}
 .locked .car{opacity:.52}
 .lane .covered svg{filter:brightness(0) opacity(.6)}
+#lot.mixed .row .car{height:16.5%}
+#lot.mixed .row:before{display:none}
+#picker #mix button{width:23%}
+#mix small{display:block;letter-spacing:0;font-size:11px}
 </style>
 <main>
 <header>ペアポート <button id="level" aria-haspopup="dialog"></button><span id="count"></span></header>
@@ -79,6 +83,9 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 <section>
 <header><span id="title">ステージ選択</span><button id="back">戻る</button></header>
 <p>選ぶと最初から開始します。戻るとプレイを再開します。</p>
+<h2>混色ステージ</h2>
+<p>一番上の同色3台で消去。鍵は指定の組数を消すと開き、氷は同色1台で解凍。</p>
+<div id="mix"></div>
 <h2>動作チェック</h2>
 <div id="labs"></div>
 <h2>通常ステージ</h2>
@@ -127,7 +134,38 @@ const labs=[
  {title:'ロックと氷',hint:'鍵はあと何列で開くかを表示。氷は同色1台で解凍',cols:[[0,4],[2,3,1],[4,3,0,true]],lanes:[[2,4],[0,4],[4,2]]},
  {title:'総合チャレンジ',hint:'周回3台・目隠し・ロック・氷',cap:3,fog:true,cols:[[2,3],[0,3,1],[4,2,2,true],[1,3,0,true]],lanes:[[4,2,0,4],[0,1,1,4],[2,1,4]]}
 ]
-const lastStage=30+labs.length
+// Stack strings read from top to bottom. Runs clear in triples.
+const mixed=[
+ {deck:['02', '14', '35'],stacks:['0022','1144','3355'],cap:5},
+ {deck:['410', '0230', '03'],stacks:['011','223','440'],cap:4},
+ {deck:['21522', '4031001', '531'],stacks:['2250','4412','0031'],cap:4},
+ {deck:['40011432051', '211523', '5302351'],stacks:['013','231','405','152'],cap:4},
+ {deck:['3313101544212', '23544205041', '12220524'],stacks:['0412','2301','4125','3254'],cap:3},
+ {deck:['515352422', '21531414402', '402421201011'],stacks:['5021','2410','1542','3241'],cap:3,locks:[0,0,2,3]},
+ {deck:['2325323', '3450004421543531', '15000140141'],stacks:['0143','3024','5410','2351'],cap:3,ice:[0,2]},
+ {deck:['53125512233', '2010025', '34431041431020'],stacks:['3120','1253','0514','4032'],cap:3,fog:true},
+ {deck:['52054550125015', '411434', '432103332431'],stacks:['4351','2514','1023','3540'],cap:2,locks:[0,1,3,5]},
+ {deck:['2301341025', '4552415430541', '52235212041'],stacks:['2451','1540','3012','5234'],cap:2,ice:[0,3],locks:[0,2,4,0]},
+ {deck:['5502025050421', '4215045', '331102123341'],stacks:['3501','0125','2413','5024'],cap:2,fog:true,locks:[0,1,2,4]},
+ {deck:['4452520133', '13134241243', '0242002234355'],stacks:['1324','4502','2013','3245'],cap:2,ice:[1,3],fog:true,locks:[0,2,4,6]}
+]
+const mixedStart=31+labs.length
+const lastStage=mixedStart+mixed.length-1
+function mixedGame(spec){
+ let total=0
+ const cols=spec.stacks.map((str,i)=>{
+   const layers=[]
+   for(const digit of str){
+     const n=Number(digit),last=layers[layers.length-1]
+     if(last&&last.n===n)last.h++
+     else layers.push({n,h:1})
+   }
+   total+=layers.length
+   const top=layers.shift()
+   return {n:top.n,h:top.h,layers,timer:0,lock:(spec.locks||[])[i]||0,ice:(spec.ice||[]).indexOf(i)>=0}
+ })
+ return {mixed:true,cols,lanes:spec.deck.map(str=>str.split('').map(Number)),traffic:[],cleared:0,total,combo:0,window:0,id:0,cap:spec.cap,fog:spec.fog}
+}
 function practice(spec){
  const cols=spec.cols.map(([n,h,lock,ice])=>({n,h,lock:lock||0,ice:!!ice,timer:0}))
  const lanes=spec.lanes.map(l=>l.slice())
@@ -135,6 +173,7 @@ function practice(spec){
  return {cols,lanes,traffic:[],cleared:0,total:colorsUsed.size,combo:0,window:0,id:0,cap:spec.cap||5,fog:spec.fog}
 }
 function generate(s){
+ if(s>=mixedStart)return mixedGame(mixed[s-mixedStart])
  if(s>30)return practice(labs[s-31])
  let seed=319*s
  const rand=n=>Math.floor((seed=seed*16807%2147483647)*n/2147483647)
@@ -168,7 +207,7 @@ function generate(s){
  return {cap:5,cols,lanes,traffic:[],cleared:0,total:cols.length+reserve.length,combo:0,window:0,id:0}
 }
 function fits(p,c,n){
- return !(c.lock>p.cleared) && !c.timer && (c.n===n || (c.n===null&&!p.cols.some(x=>x.n===n)))
+ return !(c.lock>p.cleared) && !c.timer && (c.n===n || (!p.mixed&&c.n===null&&!p.cols.some(x=>x.n===n)))
 }
 function dispatch(p,i){
  if(!p.lanes[i].length||p.traffic.length>=p.cap)return false
@@ -189,7 +228,10 @@ function tick(p,dt,gates){
    if(!c.timer)continue
    c.timer=Math.max(0,c.timer-dt)
    if(!c.timer){
-     c.h=0;c.n=null;p.cleared++
+     const next=c.layers&&c.layers.shift()
+     c.h=next?next.h:0
+     c.n=next?next.n:null
+     p.cleared++
      p.combo=p.window?p.combo+1:1;p.window=2.7
      changes.push({clear:p.combo})
    }
@@ -206,7 +248,7 @@ function tick(p,dt,gates){
        return false
      }
      c.n=v.n
-     if(++c.h===GOAL)c.timer=.59
+     if(++c.h===(p.mixed?3:GOAL))c.timer=.59
      changes.push({j,h:c.h})
      return false
    }
@@ -236,11 +278,14 @@ const route = (() => {
 let stage,state,historyList,gates,stamp=0
 const drivers=new Map()
 function board(){
+ $('lot').classList.toggle('mixed',!!state.mixed)
  $('lot').innerHTML=state.cols.map(c=>{
    const locked=c.lock>state.cleared
    const kind=locked?'locked':c.ice?'frozen':''
    const rule=locked?'鍵 '+(c.lock-state.cleared):c.ice?'氷':''
-   return '<div class="row '+kind+'" data-rule="'+rule+'">'+Array.from({length:c.h},()=>car(c.n)).join('')+'</div>'
+   const lower=(c.layers||[]).slice().reverse().map(layer=>car(layer.n).repeat(layer.h)).join('')
+   const active=c.h?car(c.n).repeat(c.h):''
+   return '<div class="row '+kind+'" data-rule="'+rule+'">'+lower+active+'</div>'
  }).join('')
  const box=$('road').getBoundingClientRect()
  gates=Array.from($('lot').children,col=>{
@@ -255,8 +300,8 @@ function render(){
  $('road').classList.toggle('danger',full)
  $('meter').textContent=traffic.length+' / '+state.cap
  $('level').textContent=label(stage)
- $('count').textContent='残り '+(total-cleared)+'列'
- $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===state.cap-1?'あと1台！ 上から入れる色を選ぼう':stage>30?labs[stage-31].hint:'同じ色を縦に5台。空いた列には新しい色もOK'
+ $('count').textContent='残り '+(total-cleared)+(state.mixed?'組':'列')
+ $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':traffic.length===state.cap-1?'あと1台！ 入庫できる色を選ぼう':state.mixed?'一番上と同じ色を3台そろえて消そう':stage>30?labs[stage-31].hint:'同じ色を縦に5台。空いた列には新しい色もOK'
  $('queue').hidden=won
  lanes.forEach((r,i)=>{
    const btn=$('queue').children[i]
@@ -264,7 +309,7 @@ function render(){
    btn.setAttribute('aria-label',(i+1)+'列目 '+(r.length?names[r[0]]+'の車':'空'))
  })
  $('next').hidden=!won
- $('next').textContent=stage===lastStage?'ステージ選択':stage===30?'最初から遊ぶ':'次のステージへ'
+ $('next').textContent=stage===lastStage?'ステージ選択':stage===30?'混色ステージへ':'次のステージへ'
  $('undo').disabled=!historyList.length
  for(const [id,el] of drivers)if(!traffic.some(v=>v.id===id)){el.remove();drivers.delete(id)}
  for(const v of traffic)if(!drivers.has(v.id)){
@@ -353,7 +398,7 @@ function animate(now){
        if(e.thaw){$('status').textContent='解凍！ 次から入庫できます';continue}
        if(e.clear){
          const el=$('burst')
-         el.textContent=e.clear>1?e.clear+'連鎖！':'5台そろった！'
+         el.textContent=e.clear>1?e.clear+'連鎖！':state.mixed?'3台そろった！':'5台そろった！'
          el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')
        }else{
          const el=$('lot').children[e.j].lastElementChild
@@ -362,7 +407,11 @@ function animate(now){
      }
    }else position()
    state.cols.forEach((c,j)=>{
-     if(c.timer&&c.timer<=.28)$('lot').children[j].classList.add('pop')
+     if(c.timer&&c.timer<=.28){
+       const row=$('lot').children[j]
+       if(state.mixed)Array.from(row.children).slice(-3).forEach(el=>el.classList.add('pop'))
+       else row.classList.add('pop')
+     }
    })
  }
  requestAnimationFrame(animate)
@@ -373,7 +422,7 @@ $('queue').addEventListener('click',function(event){
 })
 $('undo').onclick=undo
 $('retry').onclick=()=>start(stage)
-function label(s){return s>30?'検証 '+(s-30):'STAGE '+s}
+function label(s){return s>=mixedStart?'混色 '+(s-mixedStart+1):s>30?'検証 '+(s-30):'STAGE '+s}
 function picker(open){
  $('picker').hidden=!open
  document.querySelector('main').hidden=open
@@ -385,6 +434,7 @@ function picker(open){
    $('back').focus()
  }else $('level').focus()
 }
+$('mix').innerHTML=mixed.map((spec,i)=>'<button data-stage="'+(mixedStart+i)+'">'+(i+1)+'<small>'+['入門','上級','超難関'][Math.floor(i/4)]+'</small></button>').join('')
 $('labs').innerHTML=labs.map((spec,i)=>'<button data-stage="'+(31+i)+'">'+(i+1)+'　'+spec.title+'<small>'+spec.hint+'</small></button>').join('')
 $('regular').innerHTML=Array.from({length:30},(_,i)=>'<button data-stage="'+(i+1)+'">'+(i+1)+'</button>').join('')
 $('picker').addEventListener('click',event=>{
@@ -394,7 +444,7 @@ $('picker').addEventListener('click',event=>{
 $('level').onclick=()=>picker(true)
 $('back').onclick=()=>picker(false)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('picker').hidden)picker(false)})
-$('next').onclick=()=>stage===lastStage?picker(true):start(stage===30?1:stage+1)
+$('next').onclick=()=>stage===lastStage?picker(true):start(stage===30?mixedStart:stage+1)
 let saved=1
 try{saved=+localStorage.stage}catch(ignored){}
 start(Number.isInteger(saved)&&saved>=1&&saved<=lastStage?saved:1)

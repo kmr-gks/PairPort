@@ -74,3 +74,41 @@ dispatch(challenge,2)
 settle(challenge)
 assert.equal(challenge.cols[3].ice,false)
 assert.equal(challenge.cols[3].h,3)
+
+// Replay one solution per mixed stage, allowing circulating cars to settle.
+const paths=[
+ '012012',
+ '210100211',
+ '012010110120112',
+ '100101200200112201200022',
+ '02110222121110001121012010020000',
+ '22121022021100110021011120122202',
+ '1212012011102012112110012122112012',
+ '01102012011122002221202222020200',
+ '01220200120122202002022000011012',
+ '1211020122101021120010010212221102',
+ '21200001000000121022122220120221',
+ '1112101210002102002210200222212121',
+ ]
+for(const [i,path] of paths.entries()){
+ const p=generate(37+i)
+ for(const key of path){
+   assert.ok(dispatch(p,Number(key)), 'mixed '+(i+1))
+   settle(p)
+ }
+ assert.equal(p.cleared,p.total)
+ assert.equal(p.traffic.length,0)
+ assert.equal(p.lanes.flat().length,0)
+ assert.ok(p.cols.every(c=>c.h===0&&!c.layers.length))
+}
+const layer=generate(37)
+dispatch(layer,0)
+settle(layer)
+assert.equal(layer.cols[0].n,2)
+assert.equal(layer.cols[0].h,2)
+assert.equal(layer.cleared,1)
+const trap=generate(48)
+dispatch(trap,0)
+dispatch(trap,0)
+settle(trap)
+assert.ok(blocked(trap))
