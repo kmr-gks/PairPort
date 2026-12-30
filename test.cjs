@@ -90,6 +90,7 @@ const paths=[
  '21200001000000121022122220120221',
  '1112101210002102002210200222212121',
  '001122','001122','000111122','000110112222','001001110001012222221122',
+ '0021','0102','001221200',
  ]
 for(const [i,path] of paths.entries()){
  const p=generate(37+i)
@@ -131,3 +132,19 @@ for(const key of '000111122'){
  settle(expansion)
  assert.equal(expansion.cap,Math.min(5,2+expansion.cleared))
 }
+
+const left=generate(54),right=generate(54)
+assert.ok(dispatch(left,0))
+assert.ok(dispatch(right,1))
+assert.deepEqual(left,right)
+assert.deepEqual(left.traffic.map(v=>v.lane),[1,0])
+assert.ok(left.traffic[0].d-left.traffic[1].d>=.054)
+assert.equal(dispatch(left,1),false) // partner still behind
+assert.ok(dispatch(left,2))
+settle(left)
+assert.ok(dispatch(left,2))
+const limited=generate(55)
+assert.ok(dispatch(limited,0))
+const before=structuredClone(limited)
+assert.equal(dispatch(limited,1),false)
+assert.deepEqual(limited,before)

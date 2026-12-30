@@ -76,6 +76,11 @@ footer{margin-top:2.5vh}footer button{width:48%;font-size:14px}
 .secret b{background:#344961;color:white;border:2px solid #99afbe;border-radius:8px;width:24px;max-width:90%;height:92%;display:flex;align-items:center;justify-content:center}
 .shutter{position:absolute;top:0;bottom:0;left:0;right:0;border:3px solid #273c53;border-radius:9px;background:repeating-linear-gradient(#60788d,#475c71 8px,#253849 9px,#9aafbc 11px);display:flex;align-items:center;justify-content:center;flex-direction:column;color:white;font-size:12px;text-shadow:0 1px 3px black}
 .shutter:after{content:'';position:absolute;bottom:0;left:0;right:0;height:7px;background:repeating-linear-gradient(120deg,#ffcb49,#ffcb49 7px,#243447 7px,#243447 14px)}
+#queue{position:relative}
+.coupler{position:absolute;height:9px;margin-top:-4px;transform-origin:left center;pointer-events:none;border:2px solid #263e53;border-radius:5px;background:linear-gradient(#fff,#8da3b3);box-shadow:0 2px 2px #263e53}
+.coupler:before,.coupler:after{content:'';position:absolute;top:-5px;width:11px;height:11px;border-radius:50%;background:#ffd35b;border:2px solid #263e53}
+.coupler:before{left:-6px}
+.coupler:after{right:-6px}
 </style>
 <main>
 <header>ペアポート <button id="level" aria-haspopup="dialog"></button><span id="count"></span></header>
@@ -168,7 +173,14 @@ const specials=[
  {title:'地下車庫',hint:'赤→水色→黄の順に扉が開く',secret:true,doors:[null,0,2,1],
   deck:['3100','4230','5311'],stacks:['0044','2255','1133','301'],cap:3},
  {title:'深夜の港',hint:'扉と霧を突破して道路を拡張',secret:true,fog:true,expand:true,doors:[null,0,null,2],
-  deck:['05230150','04121355','13231412'],stacks:['013','231','405','152'],cap:2}
+  deck:['05230150','04121355','13231412'],stacks:['013','231','405','152'],cap:2},
+ {title:'連結出発',hint:'棒でつながった車はタップで2台同時出発',
+  deck:['02','14','35'],stacks:['0022','1144','3355'],cap:3,links:[[0,0,0],[1,1,1]]},
+ {title:'交差リレー',hint:'連結した2台を先頭にそろえて出発',
+  deck:['02','14','35'],stacks:['0022','1144','3355'],cap:2,links:[[1,0,0],[0,1,1]]},
+ {title:'連結車庫',hint:'扉の色と連結ペアの出発順に注意',
+  deck:['1001','1253','4303'],stacks:['0044','2255','1133','301'],cap:3,
+  secret:true,doors:[null,0,2,1],links:[[0,0,0],[1,2,2],[0,3,3]]}
 ]
 const lastStage=specialStart+specials.length-1
 function mixedGame(spec){
@@ -184,7 +196,7 @@ function mixedGame(spec){
    const top=layers.shift()
    return {door:(spec.doors||[])[i],n:top.n,h:top.h,layers,timer:0,lock:(spec.locks||[])[i]||0,ice:(spec.ice||[]).indexOf(i)>=0}
  })
- return {secret:spec.secret,expand:spec.expand,mixed:true,cols,lanes:spec.deck.map(str=>str.split('').map(Number)),traffic:[],cleared:0,total,combo:0,window:0,id:0,cap:spec.cap,fog:spec.fog}
+ return {links:(spec.links||[]).map(link=>link.slice()),secret:spec.secret,expand:spec.expand,mixed:true,cols,lanes:spec.deck.map(str=>str.split('').map(Number)),traffic:[],cleared:0,total,combo:0,window:0,id:0,cap:spec.cap,fog:spec.fog}
 }
 function practice(spec){
  const cols=spec.cols.map(([n,h,lock,ice])=>({n,h,lock:lock||0,ice:!!ice,timer:0}))
@@ -230,8 +242,31 @@ function generate(s){
 function fits(p,c,n){
  return c.door==null && !(c.lock>p.cleared) && !c.timer && (c.n===n || (!p.mixed&&c.n===null&&!p.cols.some(x=>x.n===n)))
 }
+// Each link stores the left lane and the two depths from the queue fronts.
+function departure(p,i){
+ if(!p.lanes[i].length)return []
+ for(const [left,a,b] of p.links||[]){
+   if((i===left&&!a)||(i===left+1&&!b)){
+     return a||b?[]:[left+1,left]
+   }
+ }
+ return [i]
+}
 function dispatch(p,i){
- if(!p.lanes[i].length||p.traffic.length>=p.cap)return false
+ const group=departure(p,i)
+ if(!group.length||p.traffic.length+group.length>p.cap)return false
+ if(p.links){
+   p.links=p.links.filter(([left,a,b])=>a||b||left!==group[1])
+   for(const link of p.links){
+     if(group.indexOf(link[0])>=0)link[1]--
+     if(group.indexOf(link[0]+1)>=0)link[2]--
+   }
+ }
+ // The right car leads at the rightward merge, regardless of which was tapped.
+ for(const lane of group)launch(p,lane)
+ return true
+}
+function launch(p,i){
  // Reserve a gap at the merge point even for cars on later laps.
  let d=Math.min(-.17,...p.traffic.map(v=>v.d-.055))
  for(let attempt=0;attempt<p.cap;attempt++){
@@ -240,7 +275,6 @@ function dispatch(p,i){
    d=near.d-Math.round(near.d-d)-.055
  }
  p.traffic.push({id:++p.id,n:p.lanes[i].shift(),lane:i,d})
- return true
 }
 function tick(p,dt,gates){
  const changes=[]
@@ -280,7 +314,10 @@ function tick(p,dt,gates){
  return changes
 }
 function blocked(p){
- return p.traffic.length===p.cap&&!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n)))
+ return p.cleared<p.total&&!p.lanes.some((_,i)=>{
+   const size=departure(p,i).length
+   return size&&size+p.traffic.length<=p.cap
+ })&&!p.cols.some(c=>c.timer||p.traffic.some(v=>fits(p,c,v.n)))
 }
 // Construct the rounded square in game coordinates, independent of SVG layout.
 const route = (() => {
@@ -325,12 +362,15 @@ function render(){
  $('meter').textContent=traffic.length+' / '+state.cap
  $('level').textContent=label(stage)
  $('count').textContent='残り '+(total-cleared)+(state.mixed?'組':'列')
- $('status').textContent=won?'すべての列をクリア！':blocked(state)?'満車！ 一手戻して順番を変えよう':full?'満車・入庫待ち':stage>=specialStart?specials[stage-specialStart].hint:traffic.length===state.cap-1?'あと1台！ 入庫できる色を選ぼう':state.mixed?'一番上と同じ色を3台そろえて消そう':stage>30?labs[stage-31].hint:'同じ色を縦に5台。空いた列には新しい色もOK'
+ $('status').textContent=won?'すべての列をクリア！':blocked(state)?'出発できません。一手戻そう':full?'満車・入庫待ち':stage>=specialStart?specials[stage-specialStart].hint:traffic.length===state.cap-1?'あと1台！ 入庫できる色を選ぼう':state.mixed?'一番上と同じ色を3台そろえて消そう':stage>30?labs[stage-31].hint:'同じ色を縦に5台。空いた列には新しい色もOK'
  $('queue').hidden=won
+ const queue=$('queue')
+ while(queue.children.length>lanes.length)queue.lastChild.remove()
+ for(const link of state.links||[])queue.insertAdjacentHTML('beforeend','<span class="coupler" aria-hidden="true"></span>')
  lanes.forEach((r,i)=>{
    const btn=$('queue').children[i]
    btn.disabled=full||!r.length
-   btn.setAttribute('aria-label',(i+1)+'列目 '+(r.length?names[r[0]]+'の車':'空'))
+   btn.setAttribute('aria-label',(i+1)+'列目 '+(r.length?names[r[0]]+'の車'+(departure(state,i).length===1?'':' 連結'):'空'))
  })
  $('next').hidden=!won
  $('next').textContent=stage===lastStage?'ステージ選択':stage===30?'混色ステージへ':'次のステージへ'
@@ -344,6 +384,7 @@ function render(){
  position()
 }
 function position(){
+ drawLinks()
  document.querySelector('main').classList.toggle('departing',state.traffic.some(v=>v.d<0))
  for(const v of state.traffic){
    const el=drivers.get(v.id)
@@ -363,6 +404,7 @@ function position(){
    el.style.transform='translate('+x*10+'%,'+y*100/12+'%) rotate('+angle+'deg) scale('+scale+')'
  }
 }
+window.addEventListener('resize',drawLinks)
 function alignLane(lane){
  Array.from(lane.children).forEach((el,j)=>{
    el.style.transform='translateY('+(100*j)+'%) scale('+(j ? .87:1)+')'
@@ -371,14 +413,41 @@ function alignLane(lane){
    el.style.opacity=j ? .8:1
  })
 }
+function drawLinks(){
+ const queue=$('queue')
+ if(!state.links||!state.links.length)return
+ const box=queue.getBoundingClientRect()
+ state.links.forEach(([left,a,b],index)=>{
+   const bar=queue.children[state.lanes.length+index]
+   const one=queue.children[left].firstChild.children[a]
+   const two=queue.children[left+1].firstChild.children[b]
+   bar.hidden=!one||!two
+   if(bar.hidden)return
+   const r=one.getBoundingClientRect(),s=two.getBoundingClientRect()
+   const x=r.left+r.width/2,y=r.top+r.height/2
+   const dx=s.left+s.width/2-x,dy=s.top+s.height/2-y
+   bar.style.left=(x-box.left)+'px'
+   bar.style.top=(y-box.top)+'px'
+   bar.style.width=Math.sqrt(dx*dx+dy*dy)+'px'
+   bar.style.transform='rotate('+Math.atan2(dy,dx)+'rad)'
+ })
+}
 function play(i){
  const copy=JSON.stringify(state)
- if(!dispatch(state,i))return
+ const first=state.traffic.length
+ if(!dispatch(state,i)){
+   $('status').textContent=departure(state,i).length?'連結車には2台分の空きが必要です':'相手の車も先頭にそろえよう'
+   return
+ }
  historyList.push(copy)
+ for(const v of state.traffic.slice(first))moveFront(v)
+ render()
+}
+function moveFront(v){
+ const i=v.lane
  const lane=$('queue').children[i].firstChild
  const front=lane.firstChild
  const box=front.getBoundingClientRect(),road=$('road').getBoundingClientRect()
- const v=state.traffic[state.traffic.length-1]
  v.start=v.d
  v.x=100*(box.left+box.width/2-road.left)/road.width
  v.y=100*(box.top+box.height/2-road.top)/road.height
@@ -391,7 +460,6 @@ function play(i){
    void lane.offsetHeight
  }
  alignLane(lane)
- render()
 }
 function reset(){
  $('queue').innerHTML=state.lanes.map((r,i)=>'<button data-lane="'+i+'"><span class="lane">'+r.slice(0,3).map(car).join('')+'</span></button>').join('')
@@ -456,7 +524,7 @@ function picker(open){
    })
    $('picker').scrollTop=0
    $('back').focus()
- }else $('level').focus()
+ }else {drawLinks();$('level').focus()}
 }
 $('special').innerHTML=specials.map((spec,i)=>'<button data-stage="'+(specialStart+i)+'">'+(i+1)+'　'+spec.title+'<small>'+spec.hint+'</small></button>').join('')
 $('mix').innerHTML=mixed.map((spec,i)=>'<button data-stage="'+(mixedStart+i)+'">'+(i+1)+'<small>'+['入門','上級','超難関'][Math.floor(i/4)]+'</small></button>').join('')
