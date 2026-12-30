@@ -89,6 +89,7 @@ const paths=[
  '1211020122101021120010010212221102',
  '21200001000000121022122220120221',
  '1112101210002102002210200222212121',
+ '001122','001122','000111122','000110112222','001001110001012222221122',
  ]
 for(const [i,path] of paths.entries()){
  const p=generate(37+i)
@@ -112,3 +113,21 @@ dispatch(trap,0)
 dispatch(trap,0)
 settle(trap)
 assert.ok(blocked(trap))
+
+const doors=generate(50)
+assert.ok(!fits(doors,doors.cols[1],1))
+dispatch(doors,0)
+settle(doors)
+assert.equal(doors.traffic.length,1)
+dispatch(doors,0)
+settle(doors)
+assert.equal(doors.cleared,2)
+assert.equal(doors.cols[1].door,null)
+assert.equal(doors.cols[2].door,4)
+const expansion=generate(51)
+assert.equal(expansion.cap,2)
+for(const key of '000111122'){
+ assert.ok(dispatch(expansion,Number(key)))
+ settle(expansion)
+ assert.equal(expansion.cap,Math.min(5,2+expansion.cleared))
+}
