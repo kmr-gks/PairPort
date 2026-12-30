@@ -91,6 +91,7 @@ const paths=[
  '1112101210002102002210200222212121',
  '001122','001122','000111122','000110112222','001001110001012222221122',
  '0021','0102','001221200',
+ '201','0010010220100220','0112002110002110002210','022000002001112002210',
  ]
 for(const [i,path] of paths.entries()){
  const p=generate(37+i)
@@ -148,3 +149,23 @@ assert.ok(dispatch(limited,0))
 const before=structuredClone(limited)
 assert.equal(dispatch(limited,1),false)
 assert.deepEqual(limited,before)
+
+for(const lane of [0,1,2]){
+ const triple=generate(57)
+ triple.cap=2
+ const snapshot=structuredClone(triple)
+ assert.equal(dispatch(triple,lane),false)
+ assert.deepEqual(triple,snapshot)
+ triple.cap=3
+ assert.ok(dispatch(triple,lane))
+ assert.deepEqual(triple.traffic.map(v=>v.lane),[2,1,0])
+ assert.deepEqual(triple.links,[[1,0,0]])
+}
+const waiting=generate(57)
+waiting.links=[[0,0,0],[1,0,1]]
+assert.equal(dispatch(waiting,0),false)
+assert.equal(dispatch(waiting,1),false)
+assert.ok(dispatch(waiting,2))
+settle(waiting)
+assert.ok(dispatch(waiting,0))
+assert.equal(waiting.traffic.length,3)

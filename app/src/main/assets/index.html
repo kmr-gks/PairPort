@@ -180,7 +180,22 @@ const specials=[
   deck:['02','14','35'],stacks:['0022','1144','3355'],cap:2,links:[[1,0,0],[0,1,1]]},
  {title:'連結車庫',hint:'扉の色と連結ペアの出発順に注意',
   deck:['1001','1253','4303'],stacks:['0044','2255','1133','301'],cap:3,
-  secret:true,doors:[null,0,2,1],links:[[0,0,0],[1,2,2],[0,3,3]]}
+  secret:true,doors:[null,0,2,1],links:[[0,0,0],[1,2,2],[0,3,3]]},
+ {title:'3台連結',hint:'3台分空けて、どの車からでも出発',
+  deck:['02','14','35'],stacks:['0022','1144','3355'],cap:3,
+  links:[[0,0,0],[1,0,0],[1,1,1]]},
+ {title:'氷結ターミナル',hint:'上級・赤の氷を解き、扉を開けよう',
+  deck:['302141502','530231354','0415042'],stacks:['013','241','354','502'],
+  ice:[0],doors:[null,0],cap:4,
+  links:[[0,0,0],[0,2,2],[1,2,0],[0,4,4],[0,5,5],[1,5,3],[0,6,7],[0,8,8],[1,8,6]]},
+ {title:'二重封鎖',hint:'超難関・秘密の車と氷、鍵、連動扉',
+  deck:['0233500221','00314314502','1243515545012'],stacks:['0132','2415','3540','5021'],
+  ice:[0,2],doors:[null,0,null,3],locks:[0,0,1],cap:4,secret:true,
+  links:[[0,1,2],[1,2,1],[1,3,3],[1,4,4],[0,3,5],[1,5,5],[1,6,7],[0,6,8],[1,8,8],[1,9,11],[0,9,10],[1,10,12]]},
+ {title:'霧の最終便',hint:'最難関・霧の中、道路を空けて3台出発',
+  deck:['44333535501','023114425023','00255200321'],stacks:['0432','2153','3540','5021'],
+  ice:[0,2],doors:[null,0,null,3],locks:[0,0,2],cap:3,secret:true,fog:true,
+  links:[[0,0,0],[0,1,1],[1,1,2],[0,3,2],[0,6,3],[1,3,4],[0,7,4],[0,8,8],[1,8,6],[0,9,9],[1,10,9],[0,10,11],[1,11,10]]}
 ]
 const lastStage=specialStart+specials.length-1
 function mixedGame(spec){
@@ -245,18 +260,27 @@ function fits(p,c,n){
 // Each link stores the left lane and the two depths from the queue fronts.
 function departure(p,i){
  if(!p.lanes[i].length)return []
- for(const [left,a,b] of p.links||[]){
-   if((i===left&&!a)||(i===left+1&&!b)){
-     return a||b?[]:[left+1,left]
-   }
+ // Follow both bars through the middle car, even when tapping an end.
+ let first=i,last=i
+ while(first>0){
+   const link=(p.links||[]).find(([left,a,b])=>left===first-1&&!b)
+   if(!link)break
+   if(link[1])return []
+   first--
  }
- return [i]
+ while(last<p.lanes.length-1){
+   const link=(p.links||[]).find(([left,a])=>left===last&&!a)
+   if(!link)break
+   if(link[2])return []
+   last++
+ }
+ return Array.from({length:last-first+1},(_,j)=>last-j)
 }
 function dispatch(p,i){
  const group=departure(p,i)
  if(!group.length||p.traffic.length+group.length>p.cap)return false
  if(p.links){
-   p.links=p.links.filter(([left,a,b])=>a||b||left!==group[1])
+   p.links=p.links.filter(([left,a,b])=>a||b||group.indexOf(left)<0)
    for(const link of p.links){
      if(group.indexOf(link[0])>=0)link[1]--
      if(group.indexOf(link[0]+1)>=0)link[2]--
@@ -436,7 +460,7 @@ function play(i){
  const copy=JSON.stringify(state)
  const first=state.traffic.length
  if(!dispatch(state,i)){
-   $('status').textContent=departure(state,i).length?'連結車には2台分の空きが必要です':'相手の車も先頭にそろえよう'
+   $('status').textContent=departure(state,i).length?'連結車には'+departure(state,i).length+'台分の空きが必要です':'相手の車も先頭にそろえよう'
    return
  }
  historyList.push(copy)
